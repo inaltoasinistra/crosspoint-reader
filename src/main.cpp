@@ -61,8 +61,10 @@
 #include "platform/UsbSerialJtagHandoff.h"
 #include "sync/SyncEngine.h"
 #include "util/ButtonNavigator.h"
+#include "util/DevSettings.h"
 #include "util/PluginEvents.h"
 #include "util/ScreenshotUtil.h"
+#include "util/SerialCommands.h"
 #include "util/SlideSwitch.h"
 #include "util/TaskWatchdog.h"
 #include "util/Timezones.h"
@@ -728,6 +730,7 @@ void setup() {
   silentRebootPayload = 0;
 
   gpio.begin();
+  SerialCommands::begin();
   powerManager.begin();
 
   // Board TX-power ceiling. It can only be set once WiFi has started, so it is
@@ -795,6 +798,9 @@ void setup() {
     SETTINGS.readerMenuStyle = CrossPointSettings::READER_MENU_TOOLBAR;
   }
   SETTINGS.loadFromFile();
+#ifdef SERIAL_TEST_HOOKS
+  DevSettings::getInstance().loadFromFile();
+#endif
   // Push the saved timezone's POSIX rule into the clock (migrating the legacy
   // UTC-offset setting on first boot after the update).
   timezones::applyToClock();
@@ -993,6 +999,17 @@ void setup() {
 }
 
 #ifdef CROSSPOINT_SERIAL_TEST_HOOKS
+static String readSerialCommand() {
+#ifdef SERIAL_TEST_HOOKS
+  const char* command = SerialCommands::poll(renderer);
+  return command ? String(command) : String();
+#else
+  if (logSerial.available() <= 0) return {};
+  String line = logSerial.readStringUntil('\n');
+  return line.startsWith("CMD:") ? line.substring(4) : String();
+#endif
+}
+
 static bool parseSerialNumber(const char* start, const char* end, long& value) {
   char* next;
   errno = 0;
@@ -1070,100 +1087,94 @@ void loop() {
     lastMemPrint = millis();
   }
 
-  // Handle incoming serial commands,
-  // nb: we use logSerial from logging to avoid deprecation warnings
-  if (logSerial.available() > 0) {
-    String line = logSerial.readStringUntil('\n');
-    if (line.startsWith("CMD:")) {
-      String cmd = line.substring(4);
-      cmd.trim();
-      if (cmd == "SCREENSHOT") {
-        const uint32_t bufferSize = display.getBufferSize();
-        logSerial.printf("SCREENSHOT_START:%d\n", bufferSize);
-        uint8_t* buf = display.getFrameBuffer();
-        logSerial.write(buf, bufferSize);
-        logSerial.printf("SCREENSHOT_END\n");
 #ifdef CROSSPOINT_SERIAL_TEST_HOOKS
-      } else if (cmd.startsWith("KEY ")) {
-        // CMD:KEY CONFIRM|BACK|HOME|NEXT|PREV: one click, as from a page turner.
-        String key = cmd.substring(4);
-        key.trim();
-        key.toUpperCase();
-        const RemoteButton button = key == "CONFIRM" ? RemoteButton::Confirm
-                                    : key == "BACK"  ? RemoteButton::Back
-                                    : key == "HOME"  ? RemoteButton::Home
-                                    : key == "NEXT"  ? RemoteButton::Next
-                                    : key == "PREV"  ? RemoteButton::Previous
-                                                     : RemoteButton::None;
-        const bool accepted = mappedInputManager.injectRemoteClick(button);
-        remoteActed |= accepted;
-        logSerial.print(accepted ? "KEY_OK\n" : "KEY_ERR\n");
-      } else if (cmd == "LIGHT" || cmd.startsWith("LIGHT ")) {
-        // CMD:LIGHT percent: frontlight brightness, 0 = off. Not saved.
-        long percent;
-        if (Frontlight.present() && parseSerialNumber(cmd.c_str() + 5, cmd.c_str() + cmd.length(), percent) &&
-            percent <= 100) {
-          if (percent > 0) Frontlight.setBrightness(static_cast<uint8_t>(percent));
-          Frontlight.setOn(percent > 0);
-          logSerial.print("LIGHT_OK\n");
-        } else {
-          logSerial.print("LIGHT_ERR\n");
+  if (String cmd = readSerialCommand(); cmd.length()) {
+    cmd.trim();
+    if (cmd == "SCREENSHOT") {
+      const uint32_t bufferSize = display.getBufferSize();
+      logSerial.printf("SCREENSHOT_START:%d\n", bufferSize);
+      uint8_t* buf = display.getFrameBuffer();
+      logSerial.write(buf, bufferSize);
+      logSerial.printf("SCREENSHOT_END\n");
+    } else if (cmd.startsWith("KEY ")) {
+      // CMD:KEY CONFIRM|BACK|HOME|NEXT|PREV: one click, as from a page turner.
+      String key = cmd.substring(4);
+      key.trim();
+      key.toUpperCase();
+      const RemoteButton button = key == "CONFIRM" ? RemoteButton::Confirm
+                                  : key == "BACK"  ? RemoteButton::Back
+                                  : key == "HOME"  ? RemoteButton::Home
+                                  : key == "NEXT"  ? RemoteButton::Next
+                                  : key == "PREV"  ? RemoteButton::Previous
+                                                   : RemoteButton::None;
+      const bool accepted = mappedInputManager.injectRemoteClick(button);
+      remoteActed |= accepted;
+      logSerial.print(accepted ? "KEY_OK\n" : "KEY_ERR\n");
+    } else if (cmd == "LIGHT" || cmd.startsWith("LIGHT ")) {
+      // CMD:LIGHT percent: frontlight brightness, 0 = off. Not saved.
+      long percent;
+      if (Frontlight.present() && parseSerialNumber(cmd.c_str() + 5, cmd.c_str() + cmd.length(), percent) &&
+          percent <= 100) {
+        if (percent > 0) Frontlight.setBrightness(static_cast<uint8_t>(percent));
+        Frontlight.setOn(percent > 0);
+        logSerial.print("LIGHT_OK\n");
+      } else {
+        logSerial.print("LIGHT_ERR\n");
+      }
+    } else if (cmd == "TAP" || cmd.startsWith("TAP ")) {
+      // CMD:TAP fx fy [ms]: touch at a fraction (0..1) of the screen as it is shown, from the
+      // top left, held ms milliseconds (default: lifted on the next loop pass).
+      float fx = -1.0f;
+      float fy = -1.0f;
+      long holdMs = 0;
+      int afterX = 0, afterY = 0;
+      const char* args = cmd.c_str() + 3;
+      const char* end = cmd.c_str() + cmd.length();
+      if (sscanf(args, "%f%n %f%n", &fx, &afterX, &fy, &afterY) == 2 &&
+          isspace(static_cast<unsigned char>(args[afterX])) && fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1 &&
+          (args + afterY == end ||
+           (isspace(static_cast<unsigned char>(args[afterY])) && parseSerialNumber(args + afterY, end, holdMs)))) {
+        // Inverse of GfxRenderer::tapToLogical's orientation mapping.
+        float nx = fx;
+        float ny = fy;
+        switch (renderer.getOrientation()) {
+          case GfxRenderer::Portrait:
+            nx = fy;
+            ny = 1.0f - fx;
+            break;
+          case GfxRenderer::PortraitInverted:
+            nx = 1.0f - fy;
+            ny = fx;
+            break;
+          case GfxRenderer::LandscapeClockwise:
+            nx = 1.0f - fx;
+            ny = 1.0f - fy;
+            break;
+          default:
+            break;
         }
-      } else if (cmd == "TAP" || cmd.startsWith("TAP ")) {
-        // CMD:TAP fx fy [ms]: touch at a fraction (0..1) of the screen as it is shown, from the
-        // top left, held ms milliseconds (default: lifted on the next loop pass).
-        float fx = -1.0f;
-        float fy = -1.0f;
-        long holdMs = 0;
-        int afterX = 0, afterY = 0;
-        const char* args = cmd.c_str() + 3;
-        const char* end = cmd.c_str() + cmd.length();
-        if (sscanf(args, "%f%n %f%n", &fx, &afterX, &fy, &afterY) == 2 &&
-            isspace(static_cast<unsigned char>(args[afterX])) && fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1 &&
-            (args + afterY == end ||
-             (isspace(static_cast<unsigned char>(args[afterY])) && parseSerialNumber(args + afterY, end, holdMs)))) {
-          // Inverse of GfxRenderer::tapToLogical's orientation mapping.
-          float nx = fx;
-          float ny = fy;
-          switch (renderer.getOrientation()) {
-            case GfxRenderer::Portrait:
-              nx = fy;
-              ny = 1.0f - fx;
-              break;
-            case GfxRenderer::PortraitInverted:
-              nx = 1.0f - fy;
-              ny = fx;
-              break;
-            case GfxRenderer::LandscapeClockwise:
-              nx = 1.0f - fx;
-              ny = 1.0f - fy;
-              break;
-            default:
-              break;
-          }
-          logSerial.print(gpio.injectTap(nx, ny, holdMs) ? "TAP_OK\n" : "TAP_ERR\n");
-        } else {
-          logSerial.print("TAP_ERR\n");
-        }
-      } else if (cmd.startsWith("WIFI:")) {
-        const String rest = cmd.substring(5);
-        const int sep = rest.indexOf(':');
-        if (sep < 0) {
-          LOG_ERR("DEBUGHOOK", "Usage: CMD:WIFI:<ssid>:<password>");
-        } else {
-          const String ssid = rest.substring(0, sep);
-          const String password = rest.substring(sep + 1);
-          LOG_INF("DEBUGHOOK", "Connecting to WiFi SSID '%s'", ssid.c_str());
-          powerManager.setPowerSaving(false);  // avoid WiFi init during clock-scaled low-power mode
-          WiFi.mode(WIFI_STA);
-          WiFi.begin(ssid.c_str(), password.c_str());
-          debugWifiConnecting = true;
-          debugWifiStartedAt = millis();
-        }
-#endif
+        logSerial.print(gpio.injectTap(nx, ny, holdMs) ? "TAP_OK\n" : "TAP_ERR\n");
+      } else {
+        logSerial.print("TAP_ERR\n");
+      }
+    } else if (cmd.startsWith("WIFI:")) {
+      const String rest = cmd.substring(5);
+      const int sep = rest.indexOf(':');
+      if (sep < 0) {
+        LOG_ERR("DEBUGHOOK", "Usage: CMD:WIFI:<ssid>:<password>");
+      } else {
+        const String ssid = rest.substring(0, sep);
+        const String password = rest.substring(sep + 1);
+        LOG_INF("DEBUGHOOK", "Connecting to WiFi SSID '%s'", ssid.c_str());
+        powerManager.setPowerSaving(false);  // avoid WiFi init during clock-scaled low-power mode
+        WiFi.mode(WIFI_STA);
+        WiFi.begin(ssid.c_str(), password.c_str());
+        debugWifiConnecting = true;
+        debugWifiStartedAt = millis();
       }
     }
   }
+#endif
 
   // Debug hook: poll WiFi connection state and start the web server once
   // joined, then pump handleClient() every loop tick.
@@ -1204,7 +1215,7 @@ void loop() {
                          halTiltSensor.hadActivity() || remoteActed;
   if (userInput) lastInputTime = millis();
   idleDisplayWhileAwake();
-  if (userInput || activityManager.preventAutoSleep() || debugWifiConnecting ||
+  if (SerialCommands::hostLeft() || userInput || activityManager.preventAutoSleep() || debugWifiConnecting ||
       (debugWebServer && debugWebServer->isRunning())) {
     lastActivityTime = millis();         // Reset inactivity timer
     powerManager.setPowerSaving(false);  // Restore normal CPU frequency on user activity
@@ -1258,7 +1269,7 @@ void loop() {
 #else
   const unsigned long sleepTimeoutMs = SETTINGS.getSleepTimeoutMs();
 #endif
-  if (sleepTimeoutMs > 0 && millis() - lastActivityTime >= sleepTimeoutMs) {
+  if (sleepTimeoutMs > 0 && millis() - lastActivityTime >= sleepTimeoutMs && !SerialCommands::hostKeepsAwake()) {
     LOG_DBG("SLP", "Auto-sleep triggered after %lu ms of inactivity", sleepTimeoutMs);
     enterDeepSleep(true);
     // This should never be hit as `enterDeepSleep` calls esp_deep_sleep_start
