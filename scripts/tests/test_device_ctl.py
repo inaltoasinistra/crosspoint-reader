@@ -138,6 +138,14 @@ class TestScreenshot(unittest.TestCase):
             device.screenshot()
         self.assertEqual(len(transport.sent), 2)
 
+    def test_retries_after_partial_payload_timeout(self) -> None:
+        partial = screenshot_reply()[:len("SCREENSHOT_START:6:16:2:rle\n") + 3]
+        replies = [partial, screenshot_reply()]
+        device, transport = make_device(lambda _: replies.pop(0))
+        bitmap = device.screenshot()
+        self.assertEqual(len(transport.sent), 2)
+        self.assertEqual(list(bitmap[0])[:2], [0, 1])
+
 
 class TestWaiting(unittest.TestCase):
     def test_wait_stable_returns_settled_hash(self) -> None:
@@ -160,6 +168,19 @@ class TestWaiting(unittest.TestCase):
         self.assertIn("saved", device.wait_for("Screenshot saved", timeout=1))
         with self.assertRaises(DeviceError):
             device.wait_for("Screenshot saved", timeout=1)
+
+    def test_wait_for_keeps_other_backlogged_events(self) -> None:
+        device, _ = make_device(lambda _: b"[1] Enter Home\n[2] Enter Settings\nOK RELEASE\n")
+        device.release("all")
+        self.assertIn("Home", device.wait_for("Enter Home", timeout=1))
+        self.assertIn("Settings", device.wait_for("Enter Settings", timeout=1))
+
+    def test_wait_for_consumes_live_match_once(self) -> None:
+        device, transport = make_device(lambda _: b"")
+        transport.buffer += b"[1] Enter Home\n"
+        self.assertIn("Home", device.wait_for("Enter Home", timeout=1))
+        with self.assertRaises(DeviceError):
+            device.wait_for("Enter Home", timeout=1)
 
 
 class TestScript(unittest.TestCase):

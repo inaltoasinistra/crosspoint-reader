@@ -12,6 +12,8 @@ struct HWCDC {
 };
 struct FakeSerial {
   unsigned long writeLatencyMs = 0;
+  bool stalled = false;
+  size_t writeCalls = 0;
   std::string input;
   std::string output;
   int available() const { return input.size(); }
@@ -21,6 +23,8 @@ struct FakeSerial {
     return c;
   }
   size_t write(const uint8_t* data, size_t length) {
+    ++writeCalls;
+    if (stalled) return 0;
     nowMs += writeLatencyMs;
     output.append(reinterpret_cast<const char*>(data), length);
     return length;

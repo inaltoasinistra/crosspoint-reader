@@ -65,6 +65,30 @@ class TestHeader(unittest.TestCase):
         self.assertIsNone(codec.parse_end("SCREENSHOT_END"))
 
 
+class TestPayloadTransfer(unittest.TestCase):
+    def test_reads_partial_chunks(self) -> None:
+        chunks = [b"ab", b"c"]
+
+        def read(_size: int) -> bytes:
+            return chunks.pop(0)
+
+        self.assertEqual(codec.read_payload(read, 3, 7.0, lambda: 0.0), b"abc")
+
+    def test_stalled_capture_times_out(self) -> None:
+        now = 0.0
+
+        def clock() -> float:
+            return now
+
+        def read(_size: int) -> bytes:
+            nonlocal now
+            now += 0.1
+            return b"a" if now < 0.2 else b""
+
+        self.assertIsNone(codec.read_payload(read, 3, 7.0, clock))
+        self.assertLess(now, 7.2)
+
+
 class TestDecode(unittest.TestCase):
     rows: list[list[int]]
     raw: bytes

@@ -42,6 +42,9 @@ restart the normal sleep timeout. This setting is stored in `/.crosspoint/dev.js
 release flashes, and has no Settings GUI entry. Release builds compile all serial commands out (screenshots and
 `INFO` included), so they ignore serial input and never touch this file.
 
+Screenshot commands work even with button injection off. Connect only to a trusted computer, and review captures
+for private book content before sharing or committing them.
+
 The serial commands are `CMD:DEV` and `CMD:DEV serial_control on|off`. Screenshots use
 `CMD:SCREENSHOT [rect=x,y,w,h]` and always transfer RLE data; the monitor and `device_ctl.py` save PNGs.
 Use `device_ctl.py screenshot screen.png --native` to keep native panel orientation.
