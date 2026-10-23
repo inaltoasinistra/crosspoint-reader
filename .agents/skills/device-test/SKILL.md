@@ -16,7 +16,9 @@ still belongs to the human (see `firmware-handoff`).
 - Ask the human to plug in the reader and unlock it. Find it with
   `ls /dev/ttyACM*` (Linux) or `/dev/tty.usbmodem*` (macOS).
 - Flash `default` (`pio run -e default -t upload`). It has `-DSERIAL_TEST_HOOKS`,
-  but serial control is off by default. Release builds contain no serial commands at all.
+  but button injection is off by default. Screenshot commands work even when injection is off; connect only to a
+  trusted computer, and review captures for private book content before sharing or committing them. Release builds
+  contain no serial commands at all.
 - Run the tool with PlatformIO's Python, which has pyserial:
   `~/.platformio/penv/bin/python scripts/device_ctl.py info`. Check that
   the board and current `activity`. If `inject=0`, run
