@@ -269,19 +269,18 @@ def serial_worker(ser, kwargs: dict[str, str]) -> None:
 
     expecting_screenshot = False
     screenshot_header = None
-    screenshot_data = b""
 
     try:
         while not shutdown_event.is_set():
             if expecting_screenshot:
-                data = ser.read(screenshot_header.payload_bytes - len(screenshot_data))
-                if not data:
-                    continue
-                screenshot_data += data
-                if len(screenshot_data) == screenshot_header.payload_bytes:
-                    save_screenshot(screenshot_header, screenshot_data)
-                    expecting_screenshot = False
-                    screenshot_data = b""
+                # Firmware stops a stalled transfer after five seconds; do not
+                # mistake later log lines for an indefinitely pending payload.
+                data = screenshot_codec.read_payload(ser.read, screenshot_header.payload_bytes, 7.0)
+                if data is None:
+                    print(f"{Fore.RED}Screenshot transfer timed out{Style.RESET_ALL}")
+                else:
+                    save_screenshot(screenshot_header, data)
+                expecting_screenshot = False
             else:
                 try:
                     raw_data = ser.readline().decode("utf-8", errors="replace")

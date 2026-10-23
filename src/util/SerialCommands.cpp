@@ -132,15 +132,20 @@ void handleScreenshot(char** rest) {
   ScreenCodec::encode(frame, region, *workspace, measure, &measurement);
   // The payload size stays the first field, so a host that only reads it still
   // consumes exactly the payload and stays in sync with the stream.
-  sendLine("SCREENSHOT_START:%u:%u:%u:rle\n", static_cast<unsigned>(measurement.bytes), region.width, region.height);
-  Transfer transfer{millis() + SEND_TIMEOUT_MS, true};
+  // One deadline covers the entire transfer. A disconnected host must not hold
+  // the render lock through separate retries for the header, payload and trailer.
+  const unsigned long deadline = millis() + SEND_TIMEOUT_MS;
+  char line[96];
+  int length = snprintf(line, sizeof(line), "SCREENSHOT_START:%u:%u:%u:rle\n", static_cast<unsigned>(measurement.bytes),
+                        region.width, region.height);
+  if (length <= 0 || !writeAll(reinterpret_cast<const uint8_t*>(line), static_cast<size_t>(length), deadline)) return;
+  Transfer transfer{deadline, true};
   ScreenCodec::encode(frame, region, *workspace, transmit, &transfer);
-  sendLine("SCREENSHOT_END:%08lx\n", static_cast<unsigned long>(measurement.crc));
-  if (transfer.complete) {
-    sendLine("OK SCREENSHOT\n");
-  } else {
-    sendLine("ERR SCREENSHOT timeout\n");
-  }
+  if (!transfer.complete) return;
+  length = snprintf(line, sizeof(line), "SCREENSHOT_END:%08lx\n", static_cast<unsigned long>(measurement.crc));
+  if (length <= 0 || !writeAll(reinterpret_cast<const uint8_t*>(line), static_cast<size_t>(length), deadline)) return;
+  constexpr char success[] = "OK SCREENSHOT\n";
+  writeAll(reinterpret_cast<const uint8_t*>(success), sizeof(success) - 1, deadline);
 }
 
 void handleScreenHash() {
@@ -315,6 +320,10 @@ void handleHold(char** rest) {
   const int bit = buttonBit(strtok_r(nullptr, " ", rest));
   if (bit < 0) {
     sendLine("ERR HOLD bad-button\n");
+    return;
+  }
+  if (timedMask & bit) {
+    sendLine("ERR HOLD busy\n");
     return;
   }
   injectedMask |= static_cast<uint8_t>(bit);

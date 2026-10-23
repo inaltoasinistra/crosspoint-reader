@@ -17,11 +17,23 @@ Stdlib only, so tests and the serial monitor can use it without extra packages.
 from __future__ import annotations
 
 import struct
+import time
 import zlib
+from collections.abc import Callable
 from dataclasses import dataclass
 
 START_PREFIX = "SCREENSHOT_START:"
 END_PREFIX = "SCREENSHOT_END"
+
+
+def read_payload(read: Callable[[int], bytes], size: int, timeout: float,
+                 clock: Callable[[], float] = time.monotonic) -> bytes | None:
+    """Return None when a serial capture stops before its advertised payload ends."""
+    deadline = clock() + timeout
+    payload = bytearray()
+    while len(payload) < size and clock() < deadline:
+        payload.extend(read(size - len(payload)))
+    return bytes(payload) if len(payload) == size else None
 
 # GfxRenderer::Orientation values, as reported by CMD:INFO.
 PORTRAIT = 0
