@@ -97,6 +97,30 @@ TEST(SerialCommands, ScreenshotsAreRleOnly) {
   EXPECT_EQ(shot.find("SCREENSHOT_START:6:16:2:rle\n"), 0u);
   EXPECT_NE(shot.find("OK SCREENSHOT\n"), std::string::npos);
 }
+
+TEST(SerialCommands, StalledScreenshotHasOneDeadline) {
+  const unsigned long started = millis();
+  const size_t writesBefore = logSerial.writeCalls;
+  logSerial.stalled = true;
+  EXPECT_EQ(command("SCREENSHOT"), "");
+  logSerial.stalled = false;
+  EXPECT_LE(millis() - started, 5001u);
+  EXPECT_LE(logSerial.writeCalls - writesBefore, 5001u);
+}
+
+TEST(SerialCommands, TimedPressCannotBecomeHold) {
+  SerialCommands::begin();
+  EXPECT_EQ(command("DEV serial_control on"), "OK DEV\n");
+  EXPECT_EQ(command("PRESS back 120"), "OK PRESS\n");
+  EXPECT_EQ(command("HOLD back"), "ERR HOLD busy\n");
+  ASSERT_NE(HalGPIO::injected, nullptr);
+  EXPECT_NE(HalGPIO::injected(), 0);
+  nowMs += 121;
+  EXPECT_EQ(HalGPIO::injected(), 0);
+  EXPECT_EQ(command("HOLD back"), "OK HOLD\n");
+  EXPECT_NE(HalGPIO::injected(), 0);
+  EXPECT_EQ(command("RELEASE all"), "OK RELEASE\n");
+}
 #else
 // Release builds compile the module out: serial input is ignored entirely.
 TEST(SerialCommands, ReleaseIgnoresCommands) {

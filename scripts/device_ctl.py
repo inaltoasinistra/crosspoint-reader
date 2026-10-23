@@ -127,6 +127,9 @@ class Device:
         if not line:
             return
         self.backlog.append(line)
+        self._log(line)
+
+    def _log(self, line: str) -> None:
         if self.log is not None:
             print(f"  | {line}", file=self.log)
 
@@ -193,16 +196,16 @@ class Device:
     def wait_for(self, pattern: str, timeout: float) -> str:
         """Matches lines received since the previous wait_for() first, then new ones."""
         regex = re.compile(pattern)
-        earlier = list(self.backlog)
-        self.backlog.clear()
-        for line in earlier:
+        for index, line in enumerate(self.backlog):
             if regex.search(line):
+                del self.backlog[index]
                 return line
         deadline = self.clock() + timeout
         while (line := self._readline(deadline)) is not None:
-            self._echo(line)
             if regex.search(line):
+                self._log(line)
                 return line
+            self._echo(line)
         raise DeviceError(f"no log line matching {pattern!r} within {timeout:.1f}s")
 
     def logs(self, seconds: float, pattern: str | None) -> list[str]:
@@ -242,7 +245,17 @@ class Device:
         if native_rect is not None:
             args = f"rect={native_rect.x},{native_rect.y},{native_rect.width},{native_rect.height}"
         for attempt in range(attempts):
-            header, payload, trailer = self._capture_once(args)
+            try:
+                header, payload, trailer = self._capture_once(args)
+            except DeviceError as error:
+                if attempt == attempts - 1 or str(error).startswith("ERR SCREENSHOT"):
+                    raise
+                # The firmware has already stopped its timed transfer; discard
+                # any trailing binary before issuing another line command.
+                while self.transport.read(4096):
+                    pass
+                self._echo(f"screenshot interrupted ({error}), retrying")
+                continue
             try:
                 if not trailer.startswith(screenshot_codec.END_PREFIX):
                     raise screenshot_codec.CodecError("missing trailer")
