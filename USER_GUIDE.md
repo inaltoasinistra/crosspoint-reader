@@ -697,6 +697,7 @@ Hold **Menu (Confirm)** for one second to toggle the lock on Home, in menus, or 
 Release the button before toggling again. The gesture follows your Confirm button mapping.
 While assigned, it replaces other Menu holds, including list actions and alternate keyboard characters.
 Touch devices do not offer this Menu long-press action.
+While locked, a padlock appears beside reader status text and in the Home/menu header.
 
 While locked:
 - page buttons, touch, gyroscope tilt turns, most short Power actions and the screenshot combination are ignored;

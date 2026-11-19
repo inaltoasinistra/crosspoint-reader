@@ -84,7 +84,7 @@ struct HalHaptics {
   static void longPress(bool, int) {}
 };
 bool MappedInputManager::mapButton(Button b, bool (HalGPIO::*fn)(uint8_t) const) const {
-  return (gpio.*fn)(static_cast<uint8_t>(b));
+  return !inputBlocked && (gpio.*fn)(static_cast<uint8_t>(b));
 }
 bool MappedInputManager::wasBottomEdgeUpSwipe() const { return false; }
 bool MappedInputManager::wasBackGesture() const { return false; }
@@ -427,6 +427,7 @@ sleep_dispatch = main_source.split("  const bool awaitingClickWindow =", 1)[1].s
     "#if FREEINK_DEVICE_PAPERMONO", 1)[0]
 dispatch_harness = r"""
 bool slept = false, forwardedRelease = false;
+bool inputLocked = false;
 void enterDeepSleep() { slept = true; }
 #define LOG_DBG(...) ((void)0)
 void dispatchSleep(MappedInputManager& mappedInputManager, HalGPIO& gpio,
@@ -459,7 +460,13 @@ harness = harness.replace("void checkRemoteButtons() {", dispatch_harness + "voi
 harness = harness.replace("  using Button = MappedInputManager::Button;", r"""
   using Button = MappedInputManager::Button;
   SETTINGS.shortPwrBtn = CrossPointSettings::PWR_BOOKMARK;
+  const int doublePower = SETTINGS.doublePwrBtn;
+  SETTINGS.doublePwrBtn = SETTINGS.IGNORE;
   gpio.button = static_cast<uint8_t>(Button::Power);
+  input.beginPowerInput(false, false);
+  gpio.held = true;
+  input.update();
+  gpio.held = false;
   gpio.released = true;
   input.update();
   assert(input.homeButtonAction() == HomeButtonAction::Bookmark);
@@ -493,6 +500,7 @@ harness = harness.replace("  using Button = MappedInputManager::Button;", r"""
   assert(input.wasPressed(Button::Confirm));
   gpio.pressed = false;
   SETTINGS.shortPwrBtn = CrossPointSettings::IGNORE;
+  SETTINGS.doublePwrBtn = doublePower;
 """)
 with tempfile.TemporaryDirectory() as directory:
     directory = Path(directory)

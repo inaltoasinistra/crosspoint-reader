@@ -11,6 +11,7 @@
 #include <cctype>
 #include <cstdio>
 
+#include "ControlsLock.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "EpubReaderActivity.h"
@@ -19,6 +20,7 @@
 #include "SdCardFontSystem.h"
 #include "XtcReaderActivity.h"
 #include "activities/RenderLock.h"
+#include "components/UITheme.h"
 #include "sync/ReadingSessionLog.h"
 #include "util/PluginEvents.h"
 
@@ -273,6 +275,11 @@ void ReaderActivity::render(RenderLock&&) {
       // observe an object whose names/selector are still being populated.
       endOfBookOptionsReady.store(true, std::memory_order_release);
       endOfBookOptions->render(renderer, mappedInput);
+    }
+    if (controlsLocked) {
+      const auto& metrics = UITheme::getInstance().getMetrics();
+      GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight}, nullptr,
+                     nullptr, false);
     }
     renderer.displayBuffer();
     onEndOfBookRendered();
