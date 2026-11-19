@@ -1,0 +1,31 @@
+"""Source contracts supplement the executable controls-lock regression tests."""
+
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class TestControlsLockIntegration(unittest.TestCase):
+    def test_no_undo(self) -> None:
+        for path in ("src/main.cpp", "src/activities/reader/ReaderActivity.cpp",
+                     "src/activities/reader/EpubReaderActivity.cpp"):
+            self.assertNotIn("revertChordPageTurn", (ROOT / path).read_text())
+            self.assertNotIn("restoreChordTurnStart", (ROOT / path).read_text())
+
+    def test_assignment_only(self) -> None:
+        settings = (ROOT / "src/CrossPointSettings.h").read_text()
+        self.assertIn("LP_MENU_CONTROLS_LOCK = 7", settings)
+        self.assertNotIn("lockOnWake", settings)
+        self.assertIn("StrId::STR_CONTROLS_LOCK", (ROOT / "src/SettingsList.h").read_text())
+
+    def test_input_before_remote(self) -> None:
+        source = (ROOT / "src/main.cpp").read_text().split("void loop() {", 1)[1]
+        self.assertLess(source.index("const bool lockToggled = updateControlsLock();"), source.index("bleturner::tick"))
+        self.assertLess(source.index("mappedInputManager.setInputBlocked(false);"),
+                        source.index("mappedInputManager.update();"))
+
+
+if __name__ == "__main__":
+    unittest.main()

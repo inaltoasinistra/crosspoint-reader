@@ -121,6 +121,8 @@ class ActivityManager {
   bool remoteTurn(bool forward, bool chapter);
   // A remote button mapped to the reader menu (true) or to a new clipping (false).
   bool remoteShortcut(bool readerMenu);
+  bool acceptsControlsLock() const;
+  void onControlsLocked();
   // For host-side test tooling; "none" before the first activity starts.
   const char* currentActivityName() const;
   bool handleForcedRefresh();
