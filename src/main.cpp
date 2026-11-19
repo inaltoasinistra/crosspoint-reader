@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <BlePageTurner.h>
 #include <BoardConfig.h>
+#include <ButtonChord.h>
 #include <Epub.h>
 #include <FontCacheManager.h>
 #include <FontDecompressor.h>
@@ -30,6 +31,7 @@
 #include <cstdarg>
 #include <cstring>
 
+#include "ControlsLock.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "KOReaderCredentialStore.h"
@@ -65,6 +67,7 @@ SET_LOOP_TASK_STACK_SIZE(24 * 1024)
 GfxRenderer renderer(display);
 MappedInputManager mappedInputManager(gpio, renderer);
 ActivityManager activityManager(renderer, mappedInputManager);
+std::atomic<bool> controlsLocked{false};
 FontDecompressor fontDecompressor;
 SdCardFontSystem sdFontSystem;
 FontCacheManager fontCacheManager(renderer.getFontMap(), renderer.getSdCardFonts(), renderer.getTtfFonts());
@@ -664,6 +667,7 @@ void setup() {
   // Push the saved timezone's POSIX rule into the clock (migrating the legacy
   // UTC-offset setting on first boot after the update).
   timezones::applyToClock();
+  controlsLocked = controlsLockEnabled() && !isSilentReboot;
   RECENT_BOOKS.loadFromFile();
   I18N.setLanguage(static_cast<Language>(SETTINGS.language));
   KOREADER_STORE.loadFromFile();
@@ -846,13 +850,52 @@ void setup() {
   allowSleepAt = millis() + 2000;
 }
 
+namespace {
+
+struct ChordPoll {
+  bool fired;  // A chord fired on this poll
+  bool held;   // A chord owns its buttons; their input must not reach activities
+};
+
+bool updateControlsLock() {
+  if (!controlsLockEnabled() || !activityManager.acceptsControlsLock()) return false;
+  if (!mappedInputManager.wasControlsLockLongPressed()) return false;
+  controlsLocked = !controlsLocked;
+  if (controlsLocked) activityManager.onControlsLocked();
+  // Drop a tilt queued before the transition rather than replaying it after unlock.
+  halTiltSensor.clearPendingEvents();
+  activityManager.requestUpdate();
+  LOG_DBG("MAIN", "Controls %s", controlsLocked ? "locked" : "unlocked");
+  return true;
+}
+
+ChordPoll updateButtonChords() {
+  static ButtonChord screenshotChord;
+  if (controlsLocked && activityManager.acceptsControlsLock()) {
+    screenshotChord.reset();
+    return {false, false};
+  }
+  const bool fired = screenshotChord.update(gpio.isPressed(HalGPIO::BTN_POWER), gpio.isPressed(HalGPIO::BTN_DOWN));
+  if (fired) {
+    RenderLock lock;
+    ScreenshotUtil::takeScreenshot(renderer);
+  }
+  return {fired, screenshotChord.isHeld()};
+}
+
+}  // namespace
+
 void loop() {
   static unsigned long maxLoopDuration = 0;
   const unsigned long loopStartTime = millis();
   static unsigned long lastMemPrint = 0;
 
   gpio.setSharedConfirmPowerShortPressEmitsPower(SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::SLEEP);
+  // Poll the physical Menu hold before masking local input so it can also unlock.
+  mappedInputManager.setInputBlocked(false);
   mappedInputManager.update();
+  const bool lockToggled = updateControlsLock();
+  mappedInputManager.setInputBlocked(activityManager.acceptsControlsLock() && controlsLocked);
 
   // Bluetooth page turner, before the USB drive's early return: a card handed to USB stops the radio
   // before anything else.
@@ -870,6 +913,7 @@ void loop() {
   const bool remoteActed = bleturner::tick(scene);
 
   if (activityManager.requiresExclusiveStorageLoop()) {
+    mappedInputManager.setInputBlocked(false);
     // USB Drive handed the raw SD card to the host. Do not run screenshots,
     // sleep, shortcuts, or normal navigation while its filesystem is detached.
     activityManager.loop();
@@ -887,7 +931,11 @@ void loop() {
 
   // After the exclusive-storage return: it saves settings to the SD card.
   handleSlideSwitch();
-  halTiltSensor.update(SETTINGS.tiltPageTurn, SETTINGS.orientation, activityManager.isReaderActivity());
+  const ChordPoll chords = updateButtonChords();
+  const bool inputLocked = activityManager.acceptsControlsLock() && controlsLocked;
+  mappedInputManager.setInputBlocked(inputLocked || chords.held);
+  halTiltSensor.update(inputLocked ? CrossPointTiltPageTurn::TILT_OFF : SETTINGS.tiltPageTurn, SETTINGS.orientation,
+                       activityManager.isReaderActivity());
 
   // Under the render lock, so a step never overlaps the themes' gauge reads.
   static bool gaugeCapacityPending = true;
@@ -930,8 +978,9 @@ void loop() {
 
   // Check for any user activity (button press or release) or active background work
   static unsigned long lastActivityTime = millis();
-  if (gpio.wasAnyPressed() || gpio.wasAnyReleased() || gpio.wasTouchActivity() || halTiltSensor.hadActivity() ||
-      remoteActed || activityManager.preventAutoSleep()) {
+  const bool userInput = gpio.wasAnyPressed() || gpio.wasAnyReleased() || gpio.wasTouchActivity();
+  if (lockToggled || chords.fired || (userInput && !inputLocked) || halTiltSensor.hadActivity() || remoteActed ||
+      activityManager.preventAutoSleep()) {
     lastActivityTime = millis();         // Reset inactivity timer
     powerManager.setPowerSaving(false);  // Restore normal CPU frequency on user activity
   }
@@ -944,33 +993,9 @@ void loop() {
     return;
   }
 
-  static bool screenshotButtonsReleased = true;
-  static bool screenshotComboActive = false;
-  if (gpio.isPressed(HalGPIO::BTN_POWER) && gpio.isPressed(HalGPIO::BTN_DOWN)) {
-    screenshotComboActive = true;
-    if (screenshotButtonsReleased) {
-      screenshotButtonsReleased = false;
-      {
-        RenderLock lock;
-        ScreenshotUtil::takeScreenshot(renderer);
-      }
-    }
-    return;
-  }
-  if (screenshotComboActive) {
-    if (gpio.isPressed(HalGPIO::BTN_POWER)) return;
-    if (gpio.wasReleased(HalGPIO::BTN_POWER)) {
-      screenshotButtonsReleased = true;
-      screenshotComboActive = false;
-      return;
-    }
-    screenshotButtonsReleased = true;
-    screenshotComboActive = false;
-  }
-
   // Consume the second X4 Pro power-button release so it does not also run a
   // configured short-power action after toggling the frontlight.
-  if (handleX4ProFrontlightDoubleClick()) {
+  if (!chords.held && handleX4ProFrontlightDoubleClick()) {
     return;
   }
 
@@ -1028,10 +1053,10 @@ void loop() {
                                         SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::SLEEP &&
                                         gpio.getPowerButtonHeldTime() <= X4PRO_POWER_CLICK_MAX_HOLD_MS;
 
-  if (!x4ProAwaitingClickWindow && powerReleasedSinceWake && millis() >= allowSleepAt &&
+  if (!chords.held && !x4ProAwaitingClickWindow && powerReleasedSinceWake && millis() >= allowSleepAt &&
       gpio.isPressed(HalGPIO::BTN_POWER) && gpio.getPowerButtonHeldTime() > SETTINGS.getPowerButtonDuration()) {
     // If the screenshot combination is potentially being pressed, don't sleep
-    if (gpio.isPressed(HalGPIO::BTN_DOWN)) {
+    if (!inputLocked && gpio.isPressed(HalGPIO::BTN_DOWN)) {
       return;
     }
     LOG_DBG("MAIN", "Power button held %lums, sleeping", gpio.getPowerButtonHeldTime());

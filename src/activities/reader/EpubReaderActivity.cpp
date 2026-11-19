@@ -972,6 +972,7 @@ void EpubReaderActivity::loop() {
     notePageTurn(forward, succeeded);
     if (succeeded && pendingManualTurnTouch) haptic_feedback::touchAction();
     pendingManualTurnTouch = false;
+    pendingTurnFromRemote = false;
     requestUpdate();
     return;
   }
@@ -986,11 +987,6 @@ void EpubReaderActivity::loop() {
   }
 
   if (handleEndOfBookPageTurn(prevTriggered, nextTriggered)) {
-    return;
-  }
-
-  if (mappedInput.wasReleased(MappedInputManager::Button::Power) &&
-      mappedInput.wasReleased(MappedInputManager::Button::Down)) {
     return;
   }
 
@@ -1022,6 +1018,7 @@ void EpubReaderActivity::loop() {
   if (turnGuardActive) {
     pendingManualTurn = prevTriggered ? -1 : 1;
     pendingManualTurnTouch = touch.prev || touch.next;
+    pendingTurnFromRemote = !fromTilt && mappedInput.hasRemoteClick();
     return;
   }
 
@@ -1029,6 +1026,13 @@ void EpubReaderActivity::loop() {
   notePageTurn(!prevTriggered, succeeded);
   if (succeeded && (touch.prev || touch.next)) haptic_feedback::touchAction();
   requestUpdate();
+}
+
+void EpubReaderActivity::onControlsLocked() {
+  if (!pendingTurnFromRemote) {
+    pendingManualTurn = 0;
+    pendingManualTurnTouch = false;
+  }
 }
 
 void EpubReaderActivity::jumpToPercent(int percent) {
