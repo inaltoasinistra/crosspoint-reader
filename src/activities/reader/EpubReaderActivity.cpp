@@ -1135,11 +1135,6 @@ void EpubReaderActivity::loop() {
     return;
   }
 
-  if (mappedInput.wasReleased(MappedInputManager::Button::Power) &&
-      mappedInput.wasReleased(MappedInputManager::Button::Down)) {
-    return;
-  }
-
   const unsigned long heldMs = (touch.prev || touch.next) ? touch.heldMs : mappedInput.getHeldTime();
   const bool longPress = !fromTilt && heldMs >= ReaderUtils::SKIP_HOLD_MS;
   if (longPress && SETTINGS.longPressButtonBehavior == SETTINGS.CHAPTER_SKIP) {
@@ -1163,6 +1158,8 @@ void EpubReaderActivity::loop() {
   const bool sectionLoaded = section != nullptr;
   // While a chapter loads, presses can adjust turns carried over from the previous chapter.
   if (sectionLoaded ? turnGuardActive : pendingManualTurn != 0) {
+    // A mixed queue can contain local presses. Only an entirely remote queue may survive locking.
+    pendingTurnFromRemote = (!pendingManualTurn || pendingTurnFromRemote) && !fromTilt && mappedInput.hasRemoteClick();
     pendingManualTurn = queueTurn(pendingManualTurn, !prevTriggered);
     pendingManualTurnTouch = touch.prev || touch.next;
     return;
@@ -1176,6 +1173,13 @@ void EpubReaderActivity::loop() {
   notePageTurn(!prevTriggered, succeeded);
   if (succeeded && (touch.prev || touch.next)) haptic_feedback::touchAction();
   requestUpdate();
+}
+
+void EpubReaderActivity::onControlsLocked() {
+  if (!pendingTurnFromRemote) {
+    pendingManualTurn = 0;
+    pendingManualTurnTouch = false;
+  }
 }
 
 void EpubReaderActivity::jumpToPercent(int percent) {
