@@ -331,6 +331,7 @@ Settings are grouped into **System**, **Display**, **Reader**, **Controls**, **L
   - "Links and Footnotes" - A short press in reading mode opens link selection. If the page has only one link, it opens directly. After following a link, a short press returns to the previous location.
   - "Refresh" - A short press triggers a manual full-screen refresh, useful for clearing ghosting
 - **Quick return from links**: Controls whether a short press of the power button acts as Back after following a link or footnote.
+- **Long-press Menu → Controls lock**: Enables [Controls Lock](#controls-lock) and starts locked after every wake.
 
 #### 3.6.4 System
 
@@ -659,6 +660,27 @@ Auto Page Turn automatically advances pages at a set interval, useful for hands-
 ### Tilt Page Turn (X3 only)
 
 On the **Xteink X3**, the gyroscope can be used to turn pages by tilting the device. This feature is available in the Controls settings.
+
+### Controls Lock
+
+On button-only devices, assign **Settings → Controls → Long-press Menu** to **Controls lock**.
+Hold **Menu (Confirm)** for one second to toggle the lock on Home, in menus, or while reading.
+Release the button before toggling again. The gesture follows your Confirm button mapping.
+While assigned, it replaces other Menu holds, including list actions and alternate keyboard characters.
+Touch devices do not offer this Menu long-press action.
+
+While locked:
+- page buttons, touch, gyroscope tilt turns, most short Power actions and the screenshot combination are ignored;
+- Bluetooth controls, including navigation and reader shortcuts, remain available; timed automatic turns continue;
+- a long press of Power still puts the device to sleep;
+- presses do not reset the sleep timer, so a button stuck down in a bag cannot keep the device awake.
+
+The lock remains active across Home, menus and books; Boot, Sleep and the exclusive USB-drive handoff are not blocked.
+Every boot or wake starts locked while the action is assigned, even if you unlocked before sleeping.
+This prevents accidental input after a spurious wake from changing your page.
+An internal restart after syncing progress does not re-lock the controls.
+Choosing another Menu long-press action disables locking on future wakes.
+Screenshots capture the current page without undoing a recent page turn.
 
 ### Links and footnotes
 
