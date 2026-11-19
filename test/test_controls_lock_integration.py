@@ -20,6 +20,15 @@ class TestControlsLockIntegration(unittest.TestCase):
         self.assertNotIn("lockOnWake", settings)
         self.assertIn("StrId::STR_CONTROLS_LOCK", (ROOT / "src/SettingsList.h").read_text())
 
+    def test_indicators(self) -> None:
+        base = (ROOT / "src/components/themes/BaseTheme.cpp").read_text()
+        self.assertIn("drawLeftStatusIcon(LockStatusIcon)", base)
+        self.assertIn("drawStatusIcon(renderer, LockStatusIcon, iconX, iconY)", base)
+        rounded = (ROOT / "src/components/themes/roundedraff/RoundedRaffTheme.cpp").read_text()
+        header = rounded.split("void RoundedRaffTheme::drawHeader(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("BaseTheme::drawHeader(", header)
+        self.assertNotIn("return;", header)
+
     def test_input_before_remote(self) -> None:
         source = (ROOT / "src/main.cpp").read_text().split("void loop() {", 1)[1]
         self.assertLess(source.index("const bool lockToggled = updateControlsLock();"), source.index("bleturner::tick"))
