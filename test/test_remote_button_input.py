@@ -14,11 +14,14 @@ for signature, following in (
     ("bool MappedInputManager::isPressed(", "MappedInputManager::Labels MappedInputManager::mapLabels("),
 ):
     methods.append(signature + source.split(signature, 1)[1].split(following, 1)[0])
+methods.append("int MappedInputManager::getPressedFrontButton()" +
+               source.split("int MappedInputManager::getPressedFrontButton()", 1)[1])
 
 stub = r"""
 #pragma once
 #include <cstdint>
 struct HalGPIO {
+  static constexpr uint8_t BTN_BACK = 10, BTN_CONFIRM = 11, BTN_LEFT = 12, BTN_RIGHT = 13;
   bool pressed = false, released = false, held = false;
   uint8_t button = 0;
   void update() {}
@@ -153,10 +156,51 @@ void checkRouting(MappedInputManager& input) {
   }
   manager.context = false;
   assert(!manager.remoteTurn(true, false));
+  manager.context = true;
+  manager.foregroundReader = true;
+  manager.currentActivity->menu = false;
 }
 int main() {
 """)
 harness = harness.replace("  using Button =", "  checkRouting(input);\n  using Button =")
+harness = harness.replace("  using Button = MappedInputManager::Button;", r"""
+  using Button = MappedInputManager::Button;
+  SETTINGS.shortPwrBtn = CrossPointSettings::PWR_BOOKMARK;
+  gpio.button = static_cast<uint8_t>(Button::Power);
+  gpio.released = true;
+  input.update();
+  assert(input.homeButtonAction() == HomeButtonAction::Bookmark);
+  input.setInputBlocked(true);
+  assert(input.homeButtonAction() == HomeButtonAction::Ignore);
+  assert(!input.wasReleased(Button::Power));
+  gpio.button = static_cast<uint8_t>(Button::Confirm);
+  gpio.pressed = true;
+  assert(!input.wasPressed(Button::Confirm));
+  gpio.pressed = false;
+  gpio.released = true;
+  assert(!input.wasReleased(Button::Confirm));
+  gpio.released = false;
+  input.update();
+  gpio.pressed = true;
+  assert(input.injectRemoteClick(RemoteButton::Next));
+  assert(input.wasPressed(Button::NavNext) && input.wasReleased(Button::NavNext));
+  assert(!input.wasPressed(Button::Power));
+  gpio.pressed = false;
+  input.setInputBlocked(false);
+  for (uint8_t raw : {HalGPIO::BTN_BACK, HalGPIO::BTN_CONFIRM, HalGPIO::BTN_LEFT, HalGPIO::BTN_RIGHT}) {
+    gpio.button = raw;
+    gpio.pressed = true;
+    input.setInputBlocked(true);
+    assert(input.getPressedFrontButton() == -1);
+    input.setInputBlocked(false);
+    assert(input.getPressedFrontButton() == raw);
+  }
+  gpio.button = static_cast<uint8_t>(Button::Confirm);
+  gpio.pressed = true;
+  assert(input.wasPressed(Button::Confirm));
+  gpio.pressed = false;
+  SETTINGS.shortPwrBtn = CrossPointSettings::IGNORE;
+""")
 with tempfile.TemporaryDirectory() as directory:
     directory = Path(directory)
     (directory / "HalGPIO.h").write_text(stub)
