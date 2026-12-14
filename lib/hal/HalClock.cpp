@@ -61,10 +61,12 @@ bool HalClock::getTime(uint8_t& hour, uint8_t& minute) const {
 }
 
 bool HalClock::formatTime(char* buf, size_t bufSize, bool use12Hour) const {
-  if (bufSize < (use12Hour ? 9u : 6u)) return false;
   struct tm local;
-  if (!localTime(local)) return false;
+  return localTime(local) && formatTime(local, buf, bufSize, use12Hour);
+}
 
+bool HalClock::formatTime(const struct tm& local, char* buf, size_t bufSize, bool use12Hour) {
+  if (bufSize < (use12Hour ? 9u : 6u)) return false;
   if (use12Hour) {
     const bool pm = local.tm_hour >= 12;
     int hour12 = local.tm_hour % 12;
