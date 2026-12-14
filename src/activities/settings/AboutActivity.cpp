@@ -15,6 +15,7 @@
 #include "MappedInputManager.h"
 #include "activities/RenderLock.h"
 #include "components/UITheme.h"
+#include "util/Dayglyph.h"
 
 namespace fui = freeink::ui;
 
@@ -22,6 +23,7 @@ namespace {
 enum MenuItem {
   ITEM_DEVICE = 0,
   ITEM_FIRMWARE,
+  ITEM_DAYGLYPH,
   ITEM_CHIP,
   ITEM_FLASH,
   ITEM_SD_SIZE,
@@ -50,6 +52,7 @@ static_assert(ITEM_ENUM_COUNT == AboutActivity::ITEM_COUNT, "About rows and ITEM
 const char* const menuNames[AboutActivity::ITEM_COUNT] = {
     "Device",
     "Firmware",
+    "Dayglyph protocol",
     "Chip",
     "Flash",
     "SD Size",
@@ -158,6 +161,8 @@ void AboutActivity::onEnter() {
   }
 #endif
   rowValues_[ITEM_FIRMWARE] = CROSSPOINT_VERSION;
+  Dayglyph::fingerprint(buf);
+  rowValues_[ITEM_DAYGLYPH] = buf;
   snprintf(buf, sizeof(buf), "%s rev %u", ESP.getChipModel(), static_cast<unsigned>(ESP.getChipRevision()));
   rowValues_[ITEM_CHIP] = buf;
   snprintf(buf, sizeof(buf), "%u MB", static_cast<unsigned>(ESP.getFlashChipSize() / (1024u * 1024u)));
