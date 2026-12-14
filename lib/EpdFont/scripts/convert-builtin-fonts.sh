@@ -19,6 +19,7 @@ done
 
 UI_FONT_SIZES=(10 12)
 UI_FONT_STYLES=("Regular" "Bold")
+dayglyph_symbols="../builtinFonts/source/Dayglyph/DayglyphSymbols.ttf"
 
 # Arabic glyphs for UI text (menus, file browser titles). The built-in fonts
 # must cover the *output* of MiniBidi's do_shape() — contextual presentation
@@ -63,8 +64,16 @@ for size in ${UI_FONT_SIZES[@]}; do
     # (fontstack is ordered by descending priority).
     viet_path="../builtinFonts/source/Ubuntu/Ubuntu-Vietnamese-${style}.ttf"
     output_path="../builtinFonts/${font_name}.h"
+    # About uses the 10 pt regular face for the Dayglyph protocol fingerprint.
+    symbol_face=()
+    symbol_intervals=()
+    if [[ "$font_name" == "ubuntu_10_regular" ]]; then
+      symbol_face=("$dayglyph_symbols")
+      symbol_intervals=(--additional-intervals 0x23CF,0x23CF)  # Eject symbol in ⏏†.
+    fi
     python fontconvert.py $font_name $size $font_path $latin_fallback_path $hebrew_path $arabic_path $viet_path \
-      --additional-intervals 0x05D0,0x05EA "${ARABIC_INTERVALS[@]}" > $output_path
+      "${symbol_face[@]}" --additional-intervals 0x05D0,0x05EA "${ARABIC_INTERVALS[@]}" \
+      "${symbol_intervals[@]}" > $output_path
     echo "Generated $output_path"
   done
 done
@@ -76,7 +85,8 @@ python fontconvert.py ubuntu_8_regular 8 \
   ../builtinFonts/source/NotoSansHebrew/NotoSansHebrew-Regular.ttf \
   ../builtinFonts/source/NotoSansArabic/NotoSansArabic-Regular.ttf \
   ../builtinFonts/source/Ubuntu/Ubuntu-Vietnamese-Regular.ttf \
-  --additional-intervals 0x05D0,0x05EA "${ARABIC_INTERVALS[@]}" > ../builtinFonts/ubuntu_8_regular.h
+  --additional-intervals 0x05D0,0x05EA "${ARABIC_INTERVALS[@]}" --symbol-subset "$dayglyph_symbols" \
+  > ../builtinFonts/ubuntu_8_regular.h
 
 echo ""
 echo "Running compression verification..."
