@@ -212,6 +212,11 @@ Books cannot be removed from your device through Calibre. Use the web interface 
 
 Settings are grouped into **System**, **Display**, **Reader**, **Controls**, **Library**, and **Connectivity**. System contains language, keyboard layouts, hidden-file visibility, file-extension visibility, Clock (where available), firmware updates, and About. Library contains Use Book Metadata, Hide New Files in Recent, Clear Read Books from Recent List, Move Finished Books to Read Folder, and Refresh Library. Time to Auto-Sleep is under Display; Clear Reading Cache is under Reader. Connectivity contains Wi-Fi, Bluetooth Page Turner, CrossPoint Sync, OPDS, and the Plugins toggle. The options below describe these settings.
 
+When the header or reader status bar shows the time, the two
+[Dayglyph](https://github.com/inaltoasinistra/dayglyph) symbols immediately before it represent the local date.
+For example, `◑▶14:13` means December 14, 2026 at 14:13 in the current date cycle.
+**Settings → System → About → Dayglyph protocol** shows the fingerprint reported by `dayglyph hash`.
+
 #### 3.6.1 Display
 
 - **Sleep Screen**: Which sleep screen to display when the device sleeps:
