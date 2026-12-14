@@ -27,6 +27,7 @@
 #include "components/icons/headerIcons.h"
 #include "components/icons/lock.h"
 #include "fontIds.h"
+#include "util/Dayglyph.h"
 
 void BaseTheme::setCheckboxRow(freeink::ui::ListItem& item, const bool checked) {
   item.value = nullptr;
@@ -44,6 +45,15 @@ constexpr int statusIconWidth = 16;
 constexpr int statusIconHeight = 14;
 constexpr int statusIconGap = 4;
 constexpr int statusIconTopCrop = 2;
+
+constexpr size_t clockLabelSize = Dayglyph::TOKEN_SIZE + 8;  // Longest time is "12:59 PM".
+
+bool formatClockLabel(char (&label)[clockLabelSize], bool use12Hour) {
+  struct tm local;
+  if (!halClock.localTime(local)) return false;
+  const size_t prefix = Dayglyph::encode(local.tm_year + 1900, local.tm_yday, label);
+  return HalClock::formatTime(local, label + prefix, sizeof(label) - prefix, use12Hour);
+}
 
 void drawStatusIcon(const GfxRenderer& renderer, const uint8_t* icon, const int x, const int y) {
   constexpr int bytesPerRow = statusIconWidth / 8;
@@ -383,9 +393,9 @@ void BaseTheme::applyHeaderStatus(const GfxRenderer& renderer, freeink::ui::Head
   // Header clock, opposite the battery, on every screen that draws this band
   // (SETTINGS.clockShowInHeader). Themes whose title layout has no room for
   // the clock's left reserve opt out via headerShowsClock.
-  static char clockText[10];
+  static char clockText[clockLabelSize];
   if (metrics.headerShowsClock && SETTINGS.clockShowInHeader && halClock.isAvailable() &&
-      halClock.formatTime(clockText, sizeof(clockText), SETTINGS.clockFormat == 1)) {
+      formatClockLabel(clockText, SETTINGS.clockFormat == 1)) {
     status.clockText = clockText;
   }
 }
@@ -923,8 +933,8 @@ void BaseTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, c
 
   // Draw Clock (any board whose RTC probe succeeded)
   if (sb.showsClock() && halClock.isAvailable()) {
-    char timeBuf[9];
-    if (halClock.formatTime(timeBuf, sizeof(timeBuf), sb.clock12h)) {
+    char timeBuf[clockLabelSize];
+    if (formatClockLabel(timeBuf, sb.clock12h)) {
       int clockTextWidth = renderer.getTextWidth(SMALL_FONT_ID, timeBuf);
       int clockX = 0;
       // Position to the left or right of the progress text (with a small gap)
