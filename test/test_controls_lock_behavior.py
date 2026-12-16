@@ -26,7 +26,7 @@ poll = between(MAIN, "  mappedInputManager.setInputBlocked(false);", "  // Bluet
 gate = between(MAIN, "  const ChordPoll chords =", "  // Under the render lock")
 reset_holds = between(INPUT, "  for (uint8_t value =", "\n}\n")
 keyboard = (ROOT / "src/activities/util/KeyboardEntryActivity.cpp").read_text()
-keyboard_hold = between(keyboard, "  if (!controlsLockEnabled() && confirmHeld",
+keyboard_hold = between(keyboard, "  if (confirmHeld && !confirmLongHandled",
                         "  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm))")
 
 stub = r"""
@@ -69,21 +69,21 @@ struct MappedInputManager {
   }
   void setInputBlocked(bool value) { blocked = value; }
   bool wasLongPressed(Button, unsigned long) const;
-  bool wasControlsLockLongPressed() const;
-  bool pollLongPress(Button, unsigned long) const;
   void suppressNextRelease(Button) const;
   bool consumeSuppressedRelease() const;
   void update();
 } mappedInputManager;
 struct Activity {
   std::string name = "Home";
-  bool exclusive = false;
+  bool exclusive = false, localHold = false;
+  bool ownsConfirmHold() const { return localHold; }
   bool requiresExclusiveStorageLoop() const { return exclusive; }
 };
 struct ActivityManager {
   Activity* currentActivity = nullptr;
   int notifications = 0, redraws = 0;
   bool acceptsControlsLock() const;
+  bool ownsConfirmHold() const;
   bool isReaderActivity() const { return currentActivity && currentActivity->name == "EpubReader"; }
   void onControlsLocked() { ++notifications; }
   void requestUpdate() { ++redraws; }
@@ -151,13 +151,28 @@ int main() {
   gpio.confirm = true;
   gpio.heldMs = 700;
   assert(!frame() && !controlsLocked);
-  // Activity-specific holds must not clear a mapping or consume the lock gesture.
-  assert(!mappedInputManager.wasLongPressed(MappedInputManager::Button::Confirm, 700));
-  keyboardHold();
-  assert(keyboardActions == 0);
+  screen.localHold = true;
+  gpio.heldMs = 1600;
+  assert(!frame() && !controlsLocked);
+  assert(mappedInputManager.wasLongPressed(MappedInputManager::Button::Confirm, 700));
+  assert(!frame() && !controlsLocked);
+  gpio.confirm = false;
+  gpio.released = true;
+  frame();
+  assert(mappedInputManager.consumeSuppressedRelease());
+  gpio.released = false;
+  gpio.confirm = true;
+  frame();
+  keyboardHold(true);
+  assert(keyboardActions == 1);
+  gpio.confirm = false;
+  frame();
+  screen.localHold = false;
+  gpio.confirm = true;
   gpio.heldMs = 1000;
   assert(frame() && controlsLocked);
   assert(activityManager.notifications == 1);
+  screen.localHold = true;
   assert(!frame() && controlsLocked);
   gpio.confirm = false;
   frame();
@@ -190,7 +205,7 @@ int main() {
   gpio.confirm = true;
   assert(!frame() && !controlsLocked);
   keyboardHold();
-  assert(keyboardActions == 1);
+  assert(keyboardActions == 2);
   SETTINGS.longPressMenuFunction = CrossPointSettings::LP_MENU_CONTROLS_LOCK;
   BoardConfig::touch = true;
   boot();

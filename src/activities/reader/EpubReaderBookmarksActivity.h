@@ -45,6 +45,7 @@ class EpubReaderBookmarksActivity final : public UiListActivity {
   bool handleCustomInput() override;
   // Back cancels with a result; Confirm opens on release and a hold shows actions.
   bool handleButtons() override;
+  bool ownsConfirmHold() const override { return true; }
 
   // Open the selected bookmark: finishes with a ProgressChangeResult for the reader.
   void openSelectedBookmark();

@@ -442,6 +442,8 @@ bool ActivityManager::acceptsControlsLock() const {
          !currentActivity->requiresExclusiveStorageLoop();
 }
 
+bool ActivityManager::ownsConfirmHold() const { return currentActivity && currentActivity->ownsConfirmHold(); }
+
 void ActivityManager::onControlsLocked() {
   if (currentActivity) currentActivity->onControlsLocked();
 }
