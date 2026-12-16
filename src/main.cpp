@@ -1031,7 +1031,8 @@ struct ChordPoll {
 
 bool updateControlsLock() {
   if (!controlsLockEnabled() || !activityManager.acceptsControlsLock()) return false;
-  if (!mappedInputManager.wasControlsLockLongPressed()) return false;
+  if (!controlsLocked && activityManager.ownsConfirmHold()) return false;
+  if (!mappedInputManager.wasLongPressed(MappedInputManager::Button::Confirm, 1000)) return false;
   controlsLocked = !controlsLocked;
   if (controlsLocked) activityManager.onControlsLocked();
   // Drop a tilt queued before the transition rather than replaying it after unlock.

@@ -27,6 +27,7 @@ class EpubReaderClippingListActivity final : public UiListActivity {
   void onRowLongPress(int index) override;
   bool handleCustomInput() override;
   bool handleButtons() override;
+  bool ownsConfirmHold() const override { return true; }
   const char* headerTitle() const override;
 
   static constexpr int ROW_WINDOW = 8;
