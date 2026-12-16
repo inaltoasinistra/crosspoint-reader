@@ -61,6 +61,7 @@ class FileBrowserActivity final : public UiListActivity {
   // root), and Confirm activates on release while a hold opens file actions.
   bool handleCustomInput() override;
   bool handleButtons() override;
+  bool ownsConfirmHold() const override { return mode == Mode::Books; }
   // Header shows the current folder name (battery indicator via GUI.drawHeader);
   // footer labels depend on path depth and picker mode.
   void drawChrome() override;
