@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <cstdlib>
 
-#include "ControlsLock.h"
 #include "CrossPointSettings.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/UITheme.h"
@@ -427,15 +426,6 @@ bool MappedInputManager::wasReleased(const Button button) const {
 }
 
 bool MappedInputManager::wasLongPressed(const Button button, const unsigned long thresholdMs) const {
-  if (button == Button::Confirm && controlsLockEnabled()) return false;
-  return pollLongPress(button, thresholdMs);
-}
-
-bool MappedInputManager::wasControlsLockLongPressed() const {
-  return controlsLockEnabled() && pollLongPress(Button::Confirm, 1000);
-}
-
-bool MappedInputManager::pollLongPress(const Button button, const unsigned long thresholdMs) const {
   if (!isPressed(button)) return false;
   const uint16_t bit = 1u << static_cast<uint8_t>(button);
   if ((longPressFiredButtons & bit) != 0 || getHeldTime() < thresholdMs) return false;
