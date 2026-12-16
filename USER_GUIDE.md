@@ -695,7 +695,10 @@ On the **Xteink X3**, the gyroscope can be used to turn pages by tilting the dev
 On button-only devices, assign **Settings → Controls → Long-press Menu** to **Controls lock**.
 Hold **Menu (Confirm)** for one second to toggle the lock on Home, in menus, or while reading.
 Release the button before toggling again. The gesture follows your Confirm button mapping.
-While assigned, it replaces other Menu holds, including list actions and alternate keyboard characters.
+When unlocked, screens with their own Menu hold keep it: for example, hold Menu in Files to see
+entry actions (including Delete), or on the keyboard to enter an alternate character.
+To lock, leave that screen and hold Menu on Home or the reading page.
+If already locked, hold Menu to unlock even on a screen with its own Menu hold.
 Touch devices do not offer this Menu long-press action.
 While locked, a padlock appears beside reader status text and in the Home/menu header.
 

@@ -88,8 +88,6 @@ class MappedInputManager {
   bool wasReleased(Button button) const;
   // One-shot threshold event while the button is down; consumes its release.
   bool wasLongPressed(Button button, unsigned long thresholdMs) const;
-  // Global Menu hold has priority over activity-specific Confirm holds.
-  bool wasControlsLockLongPressed() const;
   bool consumeSuppressedRelease() const;
   bool isPressed(Button button) const;
   bool hasTouch() const;
@@ -185,7 +183,6 @@ class MappedInputManager {
 #endif
   void rememberTouchHeldTime() const;
   void suppressNextRelease(Button button) const;
-  bool pollLongPress(Button button, unsigned long thresholdMs) const;
 
   mutable RemoteButtonInput remoteInput;
   mutable HomeButtonInput homeButtonInput;

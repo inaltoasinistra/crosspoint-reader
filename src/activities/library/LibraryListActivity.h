@@ -54,6 +54,7 @@ class LibraryListActivity final : public UiTabListActivity {
   void stepTab(int direction) override;
   bool handleCustomInput() override;
   bool handleButtons() override;
+  bool ownsConfirmHold() const override { return true; }
   void navigateButtons() override;
   // The FreeInkUI header owns both the title and search touch target.
   void drawChrome() override {}

@@ -45,7 +45,7 @@ void BleSettingsActivity::loop() {
     if (SETTINGS.ble.enabled) bleturner::switchOn();
   }
   // Holding Confirm on an action clears it (touch: a long press on the row, onRowLongPress).
-  if (view == View::Mapping && mappedInput.wasLongPressed(MappedInputManager::Button::Confirm, CLEAR_HOLD_MS)) {
+  if (ownsConfirmHold() && mappedInput.wasLongPressed(MappedInputManager::Button::Confirm, CLEAR_HOLD_MS)) {
     clearMapping(nav.selected);
   }
   UiListActivity::loop();

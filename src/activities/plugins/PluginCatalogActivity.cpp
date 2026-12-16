@@ -1531,8 +1531,7 @@ void PluginCatalogActivity::onRowLongPress(const int index) {
 }
 
 bool PluginCatalogActivity::handleButtons() {
-  if (state == State::PLUGIN_PICKER &&
-      mappedInput.wasLongPressed(MappedInputManager::Button::Confirm, PLUGIN_UNINSTALL_HOLD_MS)) {
+  if (ownsConfirmHold() && mappedInput.wasLongPressed(MappedInputManager::Button::Confirm, PLUGIN_UNINSTALL_HOLD_MS)) {
     confirmUninstallPlugin(activeNav().selected);
     return true;
   }

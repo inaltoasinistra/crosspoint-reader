@@ -8,6 +8,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestControlsLockIntegration(unittest.TestCase):
+    def test_files_hold_ownership(self) -> None:
+        browser = ROOT / "src/activities/home/FileBrowserActivity"
+        self.assertIn("ownsConfirmHold() const override { return mode == Mode::Books; }",
+                      browser.with_suffix(".h").read_text())
+        handler = browser.with_suffix(".cpp").read_text().split("bool FileBrowserActivity::handleButtons()", 1)[1]
+        self.assertIn("showEntryActions();", handler.split("if (mappedInput.wasReleased(", 1)[0])
+
     def test_no_undo(self) -> None:
         for path in ("src/main.cpp", "src/activities/reader/ReaderActivity.cpp",
                      "src/activities/reader/EpubReaderActivity.cpp"):
