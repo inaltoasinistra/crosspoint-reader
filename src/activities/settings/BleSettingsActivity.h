@@ -19,6 +19,7 @@ class BleSettingsActivity final : public UiListActivity {
 
   void onEnter() override;
   void loop() override;
+  bool ownsConfirmHold() const override { return view == View::Mapping; }
 
  private:
   int listCount() const override { return static_cast<int>(rows.size()); }

@@ -207,6 +207,7 @@ class PluginCatalogActivity final : public CatalogActivity {
   void activateIndex(int index) override;
   void onRowLongPress(int index) override;
   bool handleButtons() override;
+  bool ownsConfirmHold() const override { return state == State::PLUGIN_PICKER; }
   void confirmUninstallPlugin(int pickerIndex);
   void render(RenderLock&& lock) override;
   void buildScreen(UiScreen& screen) override;
