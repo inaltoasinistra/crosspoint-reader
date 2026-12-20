@@ -1,3 +1,4 @@
+#include <Bitmap.h>
 #include <BmpToBmpConverter.h>
 #include <HalStorage.h>
 #include <Print.h>
@@ -90,6 +91,21 @@ class BmpToBmpTest : public ::testing::Test {
     return bits == 1 ? (byte >> (7 - x % 8)) & 1 : (byte >> (6 - (x % 4) * 2)) & 3;
   }
 };
+
+TEST_F(BmpToBmpTest, DetectsTruncatedCoverBeforeReadingRows) {
+  for (const bool oneBit : {false, true}) {
+    auto bytes = splitBmp(121, 1600, false, oneBit);
+    for (const bool complete : {true, false}) {
+      if (!complete) bytes.pop_back();
+      std::ofstream(path, std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+      ASSERT_TRUE(file.open(path.c_str(), "rb"));
+      Bitmap bitmap(file);
+      ASSERT_EQ(bitmap.parseHeaders(), BmpReaderError::Ok);
+      EXPECT_EQ(bitmap.hasCompletePixelData(), complete);
+      EXPECT_EQ(file.position(), le32(bytes, 10));
+    }
+  }
+}
 
 TEST_F(BmpToBmpTest, UpscalesSmallImageToFillScreen) {
   for (const bool topDown : {false, true}) {

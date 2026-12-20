@@ -1,7 +1,6 @@
 #include "Lyra3CoversTheme.h"
 
 #include <GfxRenderer.h>
-#include <HalStorage.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -10,7 +9,6 @@
 
 #include "RecentBooksStore.h"
 #include "components/UITheme.h"
-#include "components/icons/cover.h"
 #include "fontIds.h"
 
 // Internal constants
@@ -40,42 +38,11 @@ void Lyra3CoversTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, con
     if (!coverRendered) {
       for (int i = 0;
            i < std::min(static_cast<int>(recentBooks.size()), Lyra3CoversMetrics::values.homeRecentBooksCount); i++) {
-        std::string coverPath = recentBooks[i].coverBmpPath;
-        bool hasCover = true;
-        int tileX = rect.x + Lyra3CoversMetrics::values.contentSidePadding + tileWidth * i;
-        if (coverPath.empty()) {
-          hasCover = false;
-        } else {
-          const std::string coverBmpPath = UITheme::getCoverThumbPath(coverPath, homeCoverThumbHeight(renderer));
-
-          // First time: load cover from SD and render
-          HalFile file;
-          if (Storage.openFileForRead("HOME", coverBmpPath, file)) {
-            Bitmap bitmap(file);
-            if (bitmap.parseHeaders() == BmpReaderError::Ok) {
-              // Fill the fixed tile 1:1 and crop the overflow; the old crop
-              // factor went negative for covers narrower than the tile.
-              drawCoverThumbFill(renderer, bitmap,
-                                 Rect{tileX + hPaddingInSelection, tileY + hPaddingInSelection,
-                                      tileWidth - 2 * hPaddingInSelection, Lyra3CoversMetrics::values.homeCoverHeight});
-            } else {
-              hasCover = false;
-            }
-            file.close();
-          }
-        }
-        // Draw either way
-        renderer.drawRect(tileX + hPaddingInSelection, tileY + hPaddingInSelection, tileWidth - 2 * hPaddingInSelection,
-                          Lyra3CoversMetrics::values.homeCoverHeight, true);
-
-        if (!hasCover) {
-          // Render empty cover
-          renderer.fillRect(tileX + hPaddingInSelection,
-                            tileY + hPaddingInSelection + (Lyra3CoversMetrics::values.homeCoverHeight / 3),
-                            tileWidth - 2 * hPaddingInSelection, 2 * Lyra3CoversMetrics::values.homeCoverHeight / 3,
-                            true);
-          renderer.drawIcon(CoverIcon, tileX + hPaddingInSelection + 24, tileY + hPaddingInSelection + 24, 32);
-        }
+        const int tileX = rect.x + Lyra3CoversMetrics::values.contentSidePadding + tileWidth * i;
+        const Rect slot{tileX + hPaddingInSelection, tileY + hPaddingInSelection, tileWidth - 2 * hPaddingInSelection,
+                        Lyra3CoversMetrics::values.homeCoverHeight};
+        drawHomeCover(renderer, recentBooks[i], slot, homeCoverThumbHeight(renderer), CoverFit::Fixed);
+        renderer.drawRect(slot.x, slot.y, slot.width, slot.height);
       }
 
       coverBufferStored = storeCoverBuffer();
