@@ -5,6 +5,7 @@
 
 #include <algorithm>
 
+#include "GeneratedCover.h"
 #include "UITheme.h"
 
 namespace fui = freeink::ui;
@@ -37,7 +38,7 @@ void HomeCoverCache::prepare() {
   }
 }
 
-bool HomeCoverCache::paint(fui::Rect rect, size_t index, const std::string& path) {
+bool HomeCoverCache::paint(fui::Rect rect, size_t index, const std::string& path, const std::string& bookPath) {
   if (index >= cachedCovers.size()) return false;
   auto& cached = cachedCovers[index];
   uint8_t* const cacheData = coverCache.get();
@@ -68,8 +69,7 @@ bool HomeCoverCache::paint(fui::Rect rect, size_t index, const std::string& path
     coverFile.close();
   }
   if (!drawn) {
-    GUI.drawCoverPlaceholder(renderer, Rect{rect.x, rect.y, rect.width, rect.height});
-    renderer.drawRect(rect.x, rect.y, rect.width, rect.height);
+    GeneratedCover::draw(renderer, Rect{rect.x, rect.y, rect.width, rect.height}, bookPath);
   }
   if (coverCache) {
     const size_t needed = renderer.getRegionByteSize(rect.x, rect.y, rect.width, rect.height);

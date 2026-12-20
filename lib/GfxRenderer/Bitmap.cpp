@@ -193,6 +193,11 @@ BmpReaderError Bitmap::parseHeaders() {
   return BmpReaderError::Ok;
 }
 
+bool Bitmap::hasCompletePixelData() const {
+  // Use the actual file length: a partial copy can still have a valid header and declared size.
+  return rowBytes > 0 && static_cast<uint64_t>(bfOffBits) + rowBytes * height <= file.fileSize64();
+}
+
 // packed 2bpp output, 0 = black, 1 = dark gray, 2 = light gray, 3 = white
 BmpReaderError Bitmap::readNextRow(uint8_t* data, uint8_t* rowBuffer) const {
   // Note: rowBuffer should be pre-allocated by the caller to size 'rowBytes'
