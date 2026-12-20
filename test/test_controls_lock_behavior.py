@@ -24,7 +24,7 @@ reader_lock = between(READER, "void EpubReaderActivity::onControlsLocked()", "vo
 boot_state = between(MAIN, "  controlsLocked =", "  RECENT_BOOKS.loadFromFile();")
 poll = between(MAIN, "  mappedInputManager.setInputBlocked(false);", "  // Bluetooth page turner")
 gate = between(MAIN, "  const ChordPoll chords =", "  // Under the render lock")
-reset_holds = between(INPUT, "  for (uint8_t value =", "\n}\n")
+reset_holds = between(INPUT, "  updateConfirmHold();", "bool MappedInputManager::isNavDirectionSwapped(")
 keyboard = (ROOT / "src/activities/util/KeyboardEntryActivity.cpp").read_text()
 keyboard_hold = between(keyboard, "  if (confirmHeld && !confirmLongHandled",
                         "  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm))")
@@ -35,12 +35,15 @@ stub = r"""
 #include <string>
 #include "lib/ButtonChord/ButtonChord.h"
 #define LOG_DBG(...) ((void)0)
+uint32_t nowMs = 0;
+uint32_t millis() { return nowMs; }
 struct CrossPointSettings {
   enum { LP_MENU_DISABLED, LP_MENU_CONTROLS_LOCK };
   enum { VIBRATION_OFF, VIBRATION_TOUCH_PAGE };
 };
 struct Settings {
   int longPressMenuFunction = CrossPointSettings::LP_MENU_CONTROLS_LOCK;
+  uint8_t frontButtonConfirm = 8;
   int vibration = 0, hapticIntensity = 0;
   uint8_t tiltPageTurn = 1, orientation = 0;
 } SETTINGS;
@@ -53,7 +56,7 @@ struct HalGPIO {
   uint8_t buttons = 0;
   bool confirm = false, released = false;
   unsigned long heldMs = 0;
-  bool isPressed(uint8_t b) const { return (buttons & b) != 0; }
+  bool isPressed(uint8_t b) const { return (b == 8 && confirm) || (buttons & b) != 0; }
   bool wasReleased(uint8_t) const { return released; }
   bool isCapacitivePagePressed(uint8_t) const { return false; }
 } gpio;
@@ -62,15 +65,18 @@ struct MappedInputManager {
   enum class Button { Confirm, ScreenDown };
   bool blocked = false;
   mutable uint16_t longPressFiredButtons = 0, suppressedReleaseButtons = 0;
-  bool isPressed(Button b) const { return !blocked && b == Button::Confirm && gpio.confirm; }
+  mutable uint8_t heldConfirmButton = UINT8_MAX;
+  mutable uint32_t confirmPressedAt = 0;
+  bool isPressed(Button b) const { return mapButton(b, &HalGPIO::isPressed); }
   unsigned long getHeldTime() const { return gpio.heldMs; }
   bool mapButton(Button b, bool (HalGPIO::*fn)(uint8_t) const) const {
-    return !blocked && b == Button::Confirm && (gpio.*fn)(0);
+    return !blocked && b == Button::Confirm && (gpio.*fn)(SETTINGS.frontButtonConfirm);
   }
   void setInputBlocked(bool value) { blocked = value; }
   bool wasLongPressed(Button, unsigned long) const;
   void suppressNextRelease(Button) const;
   bool consumeSuppressedRelease() const;
+  void updateConfirmHold() const;
   void update();
 } mappedInputManager;
 struct Activity {
@@ -111,7 +117,7 @@ void requestUpdate() {}
 
 program = (
     stub + enabled + eligibility + long_press + paths + reader_lock
-    + "\nvoid MappedInputManager::update() {\n" + reset_holds + "\n}\n"
+    + "\nvoid MappedInputManager::update() {\n" + reset_holds
     + "\nvoid boot(bool isSilentReboot = false) {\n" + boot_state + "\n}\n"
     + "\nbool frame() {\n" + poll + gate + "\nreturn lockToggled;\n}\n"
     + """
@@ -133,10 +139,45 @@ int main() {
     frame();
     assert(mappedInputManager.blocked);
   }
-  // A short Menu press cannot unlock; threshold fires once, even across blocked frames.
+  // The SDK starts its shared timer on Down. Only time holding Menu counts toward the threshold.
+  gpio.buttons = HalGPIO::BTN_DOWN;
+  assert(!frame() && controlsLocked);
+  nowMs = gpio.heldMs = 1200;
   gpio.confirm = true;
+  assert(!frame() && controlsLocked);
+  nowMs = gpio.heldMs = 1350;
+  assert(!frame() && controlsLocked);
+  gpio.confirm = false;
+  gpio.released = true;
+  assert(!frame() && controlsLocked);
+  assert(!mappedInputManager.consumeSuppressedRelease());
+  gpio.released = false;
+  // A second hold starts from zero even with Down still pressed.
+  gpio.confirm = true;
+  assert(!frame() && controlsLocked);
+  nowMs += 999;
+  gpio.heldMs += 999;
+  assert(!frame() && controlsLocked);
+  gpio.buttons = 0;
+  ++nowMs;
+  ++gpio.heldMs;
+  assert(frame() && !controlsLocked);
+  assert(!frame() && !controlsLocked);
+  gpio.confirm = false;
+  gpio.released = true;
+  frame();
+  assert(mappedInputManager.consumeSuppressedRelease());
+  gpio.released = false;
+  boot();
+  // An ordinary Menu hold must also work across millis() wrap.
+  nowMs = UINT32_MAX - 500;
+  gpio.confirm = true;
+  gpio.heldMs = 0;
+  assert(!frame() && controlsLocked);
+  nowMs += 999;
   gpio.heldMs = 999;
   assert(!frame() && controlsLocked);
+  ++nowMs;
   gpio.heldMs = 1000;
   assert(frame() && !controlsLocked);
   assert(!frame() && !controlsLocked);
@@ -149,9 +190,13 @@ int main() {
   assert(!mappedInputManager.consumeSuppressedRelease());
   gpio.released = false;
   gpio.confirm = true;
+  gpio.heldMs = 0;
+  assert(!frame() && !controlsLocked);
+  nowMs += 700;
   gpio.heldMs = 700;
   assert(!frame() && !controlsLocked);
   screen.localHold = true;
+  nowMs += 900;
   gpio.heldMs = 1600;
   assert(!frame() && !controlsLocked);
   assert(mappedInputManager.wasLongPressed(MappedInputManager::Button::Confirm, 700));
@@ -168,10 +213,20 @@ int main() {
   gpio.confirm = false;
   frame();
   screen.localHold = false;
+  gpio.buttons = HalGPIO::BTN_DOWN;
+  gpio.heldMs = 1200;
+  assert(!frame() && !controlsLocked);
   gpio.confirm = true;
-  gpio.heldMs = 1000;
+  assert(!frame() && !controlsLocked);
+  nowMs += 1000;
+  gpio.heldMs += 1000;
   assert(frame() && controlsLocked);
+  gpio.buttons = 0;
   assert(activityManager.notifications == 1);
+  // A transfer can poll input while the lock masks local actions. Holding Menu must not unlock again.
+  mappedInputManager.update();
+  nowMs += 1200;
+  assert(!frame() && controlsLocked);
   screen.localHold = true;
   assert(!frame() && controlsLocked);
   gpio.confirm = false;
@@ -185,7 +240,17 @@ int main() {
   assert(controlsLocked && screenshots == 0);
   gpio.buttons = 0;
   gpio.confirm = true;
+  assert(!frame() && controlsLocked);
+  nowMs += 900;
+  gpio.buttons = 16;
+  SETTINGS.frontButtonConfirm = 16;
+  assert(!frame() && controlsLocked);
+  nowMs += 100;
+  assert(!frame() && controlsLocked);
+  nowMs += 900;
   assert(frame() && !controlsLocked);
+  SETTINGS.frontButtonConfirm = 8;
+  gpio.buttons = 0;
   gpio.confirm = false;
   frame();
   gpio.buttons = HalGPIO::BTN_POWER | HalGPIO::BTN_DOWN;
