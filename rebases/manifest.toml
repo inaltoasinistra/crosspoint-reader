@@ -1,0 +1,43 @@
+[build]
+required_first = ["rebases", "serial-harness", "fork-readme"]
+
+[features.rebases]
+source = "2.0.0/rebases"
+old_parent = "42d58daaabcf469a2e5e1ba871714fb9dcf51d29"
+
+# The first tooling commit cannot contain its own SHA or those of its descendants.
+# Planning pins these branch boundaries in the run. Acceptance replaces them with exact SHAs.
+[features.serial-harness]
+source = "2.0.0/serial-harness"
+parent_branch = "2.0.0/rebases"
+
+[features.fork-readme]
+source = "2.0.0/fork-readme"
+parent_branch = "2.0.0/serial-harness"
+
+# The alternative chord binding lives outside the daily stack.
+[features.controls-lock-1]
+source = "639ad54b773c3b4f606a6e090a7f38d3ca817d91"
+old_parent = "8b2ba5e9f1ec48d9cbdb43204bdf52e8046cc451"
+conflicts = ["controls-lock-2"]
+
+[features.controls-lock-2]
+source = "2.0.0/controls-lock-2"
+parent_branch = "2.0.0/fork-readme"
+
+[features.dayglyph-clock]
+source = "2.0.0/dayglyph-clock"
+parent_branch = "2.0.0/controls-lock-2"
+
+[features.generated-covers]
+source = "2.0.0/generated-covers"
+parent_branch = "2.0.0/dayglyph-clock"
+
+[profiles.daily]
+features = ["controls-lock-2", "dayglyph-clock", "generated-covers"]
+
+[profiles.clock-only]
+features = ["dayglyph-clock"]
+
+[profiles.base]
+features = []
