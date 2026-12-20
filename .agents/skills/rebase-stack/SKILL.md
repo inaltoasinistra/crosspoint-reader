@@ -2,7 +2,8 @@
 name: rebase-stack
 description: >-
   Compose, resume, test or promote a CrossPoint release stack from a firmware checkout.
-  Use for feature selection, stacked rebases, release branches and recording rebase decisions.
+  Use for feature selection, stacked rebases, release branches, recording rebase decisions and
+  publishing firmware or GitHub releases, even when the stack is already assembled.
 ---
 
 # Rebase a release stack
@@ -12,6 +13,22 @@ Run `rebases/rebase_stack.py` from the last accepted tooling checkout with Pytho
 The tool stays in that checkout while it replays itself and the firmware in a separate `stack-RELEASE-PROFILE`
 worktree under `../worktree/PROJECT/` relative to the main checkout. All checkouts share local records under
 `$(git rev-parse --git-common-dir)/rebase-stack/RELEASE/PROFILE.toml`. Keep machine paths and run records out of Git.
+
+## Block releases on failed checks
+
+Before tagging, publishing firmware or promoting a stack, review the current and earlier run records, feature
+notes and reported test results for the included features. Check any older rebase worktree for local `runs/`
+records too. Restacking changes commit IDs and can carry an unresolved bug into a new candidate.
+
+If a relevant check failed, tell the user immediately what failed, how to reproduce it and which builds it affects.
+Stop publication, including any push that triggers a release. A request to release does not waive a failure.
+Documenting the issue in release notes, a successful build or a verified flash cannot clear a behavior failure.
+
+Fix the cause on the owning branch, add a regression test, rebuild and repeat the failed scenario and affected
+checks. For a device failure, require a passing retest on the affected hardware with the exact production binary
+to be published. Use `rebases/rebase_stack.py note` for each production retest. Include the board, commit,
+binary SHA-256, scenario and result. Keep `tested` for the development build because it stores only one artifact.
+If the retest is blocked, report what is missing and keep the release unpublished. Publish only verified artifacts.
 
 ## Plan before changing branches
 
@@ -58,11 +75,12 @@ serial check over repeating instructions. Omit routine Git conflicts, raw logs, 
 ## Test the final build and promote it
 
 1. In the firmware worktree, check the pinned SDK submodule and follow the firmware repo's build and handoff rules.
-   The serial harness is part of the actual final firmware. Verify the selected board environment enables
-   `SERIAL_TEST_HOOKS`; a release tag alone does not enable them. Build once the full stack is assembled.
+   For serial diagnostics, use a development build with `SERIAL_TEST_HOOKS`. Production builds omit these
+   commands. Test production behavior with the device's physical controls before publishing.
 2. Record `git rev-parse HEAD` at build time. With device access authorized, flash that exact binary and follow
    `.agents/skills/device-test/SKILL.md` in the assembled firmware. Check that `device_ctl.py info` answers and run
-   the selected features' behavior checks. Record failures as run notes. Do not mark the run tested on a failure.
+   the selected features' behavior checks on the development build. Record failures as run notes. Keep the run
+   untested until they are resolved. Follow the release checks above for production binaries.
 3. Put fixes on the **owning candidate branch**, with human approval for new commits. If a parent changed, replay
    each descendant in order in the firmware worktree:
 
