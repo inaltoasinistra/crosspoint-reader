@@ -150,6 +150,7 @@ class MappedInputManager {
   bool wasPowerConfirmClick() const;
 #endif
   void rememberTouchHeldTime() const;
+  void updateConfirmHold() const;
   void suppressNextRelease(Button button) const;
 
   mutable RemoteButtonInput remoteInput;
@@ -157,7 +158,9 @@ class MappedInputManager {
   mutable HomeButtonAction homeAction = HomeButtonAction::Ignore;
   mutable HomeButtonAction deferredHomeAction = HomeButtonAction::Ignore;
   bool inputBlocked = false;
+  mutable uint8_t heldConfirmButton = UINT8_MAX;
   mutable bool touchHeldOverrideValid = false;
+  mutable uint32_t confirmPressedAt = 0;
   mutable unsigned long touchHeldOverrideMs = 0;
   mutable unsigned long touchHeldOverrideAt = 0;
   mutable uint16_t longPressFiredButtons = 0;

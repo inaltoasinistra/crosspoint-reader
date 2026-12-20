@@ -60,9 +60,22 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
     homeAction = deferredHomeAction;
     deferredHomeAction = HomeButtonAction::Ignore;
   }
+  updateConfirmHold();
   for (uint8_t value = 0; value <= static_cast<uint8_t>(Button::ScreenDown); ++value) {
+    if (value == static_cast<uint8_t>(Button::Confirm)) continue;
     if (!isPressed(static_cast<Button>(value))) longPressFiredButtons &= ~(1u << value);
   }
+}
+
+void MappedInputManager::updateConfirmHold() const {
+  // Transfer loops can sample buttons while local input is masked. Only a physical release or
+  // remapping should rearm Confirm, otherwise a held Menu can undo the lock it just toggled.
+  const uint8_t button = SETTINGS.frontButtonConfirm;
+  const uint8_t held = gpio.isPressed(button) ? button : UINT8_MAX;
+  if (held == heldConfirmButton) return;
+  heldConfirmButton = held;
+  confirmPressedAt = millis();
+  longPressFiredButtons &= ~(1u << static_cast<uint8_t>(Button::Confirm));
 }
 
 bool MappedInputManager::isNavDirectionSwapped() const {
@@ -429,6 +442,11 @@ bool MappedInputManager::wasLongPressed(const Button button, const unsigned long
   if (!isPressed(button)) return false;
   const uint16_t bit = 1u << static_cast<uint8_t>(button);
   if ((longPressFiredButtons & bit) != 0 || getHeldTime() < thresholdMs) return false;
+  // The SDK's shared timer starts with the first button down, which may have been a page key.
+  if (button == Button::Confirm &&
+      (heldConfirmButton != SETTINGS.frontButtonConfirm || millis() - confirmPressedAt < thresholdMs)) {
+    return false;
+  }
   longPressFiredButtons |= bit;
   suppressNextRelease(button);
   if (mapButton(button, &HalGPIO::isCapacitivePagePressed)) {
