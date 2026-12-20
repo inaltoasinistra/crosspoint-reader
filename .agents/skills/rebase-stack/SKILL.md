@@ -116,3 +116,24 @@ branch. Verify the destination before publishing and keep unrelated branches, ta
   `--force-with-lease=refs/heads/$branch:$previous_tip`. If the remote has unexpected commits or the lease fails,
   stop and report the divergence; do not retry with a refreshed lease.
 - Verify each branch against `git ls-remote --heads my "refs/heads/$branch"`; the SHA must match the local tip.
+
+## Publish the latest firmware and refresh the installer
+
+The fork's default branch `master` shows the latest stable release. Keep `develop` for upstream work.
+Before preparing a new stack, compare the last stable tag with `my/master`. Carry any approved documentation
+changes into their owning layers (`rebases` for this skill and `fork-readme` for the installer link).
+Check for unexpected changes before moving `master`. Include that update in the explicit push authorization.
+
+1. Link [the USB installer](https://inaltoasinistra.github.io/crosspoint-installer/) in the README and every
+   release description. Keep the upstream README link first. Include the SD card procedure and USB lock warning.
+   Publish `crosspoint-VERSION-x3-x4.bin`, `crosspoint-VERSION-x4pro.bin` and `SHA256SUMS` with full feature tags.
+   Use `sha256sum` on the two basenames. The installer checks these against GitHub's asset digests.
+2. Record the current remote `master` SHA before publishing. After the release checks above, verify that GitHub
+   marks the intended stable tag Latest, that its commit matches the tested tree and that all downloads match.
+   Leave `master` unchanged for drafts, prereleases and older releases.
+3. With authorization, push the verified release commit to `refs/heads/master` using the recorded SHA in
+   `--force-with-lease=refs/heads/master:PREVIOUS_SHA`. Restacks can change the whole history. Stop on divergence.
+   Verify the remote SHA and the default branch. Never move an existing release tag.
+4. Run `gh workflow run pages.yml -R inaltoasinistra/crosspoint-installer --ref master` and check its outcome.
+   Verify `https://inaltoasinistra.github.io/crosspoint-installer/releases.json` lists the new tag first and
+   download both Pages images to compare their SHA-256 with the published files. Report any deployment failure.
