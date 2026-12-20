@@ -6,7 +6,7 @@ source = "tldr/serial-test-harness-1"
 old_parent = "28649f182028c74fd696509f5877d062559cad62"
 
 [features.fork-readme]
-source = "tldr/fork-readme"
+source = "2.0.0/fork-readme"
 old_parent = "ebe706f9d04cea0e88326d9afe0f373261b510d6"
 
 [features.controls-lock-1]
