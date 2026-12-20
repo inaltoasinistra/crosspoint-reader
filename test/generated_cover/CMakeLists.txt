@@ -1,0 +1,4 @@
+add_executable(GeneratedCoverTest GeneratedCoverTest.cpp)
+target_include_directories(GeneratedCoverTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(GeneratedCoverTest PRIVATE crosspoint_test_common GTest::gtest_main)
+gtest_discover_tests(GeneratedCoverTest)

@@ -18,6 +18,7 @@
 #include "I18n.h"
 #include "RecentBooksStore.h"
 #include "clippings/SelectionGeometry.h"
+#include "components/GeneratedCover.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/UIScale.h"
 #include "components/UITheme.h"
@@ -62,6 +63,23 @@ void drawStatusIcon(const GfxRenderer& renderer, const uint8_t* icon, const int 
       renderer.drawPixel(x + col, y + row, (byte & mask) != 0);
     }
   }
+}
+
+// Classic fits the card and its labels to the decoded image. A header alone cannot establish that width.
+int drawClassicBitmap(const GfxRenderer& renderer, const RecentBook& book, Rect area, bool restored) {
+  if (book.coverBmpPath.empty()) return 0;
+  HalFile file;
+  const auto path = UITheme::getCoverThumbPath(book.coverBmpPath, BaseMetrics::values.homeCoverHeight);
+  if (!Storage.openFileForRead("HOME", path, file)) return 0;
+  Bitmap bitmap(file);
+  if (bitmap.parseHeaders() != BmpReaderError::Ok) return 0;
+  const int width = std::min(area.width * 9 / 10, area.height * bitmap.getWidth() / bitmap.getHeight());
+  if (restored || width <= 0) return width;
+  const Rect art{area.x + (area.width - width) / 2, area.y, width, area.height};
+  if (BaseTheme::drawCoverThumbFill(renderer, bitmap, art)) return width;
+  // The replacement may be narrower than rows already painted from a truncated thumbnail.
+  renderer.fillRect(art.x, art.y, art.width, art.height, false);
+  return 0;
 }
 
 }  // namespace
@@ -157,8 +175,32 @@ void BaseTheme::drawCoverPlaceholder(const GfxRenderer& renderer, Rect rect) {
   }
 }
 
+Rect BaseTheme::drawHomeCover(const GfxRenderer& renderer, const RecentBook& book, Rect slot, int thumbHeight,
+                              CoverFit fit) {
+  HalFile file;
+  if (!book.coverBmpPath.empty() &&
+      Storage.openFileForRead("HOME", UITheme::getCoverThumbPath(book.coverBmpPath, thumbHeight), file)) {
+    Bitmap bitmap(file);
+    if (bitmap.parseHeaders() == BmpReaderError::Ok && bitmap.getWidth() > 0 && bitmap.getHeight() > 0) {
+      Rect art = slot;
+      if (fit != CoverFit::Fixed) art.width = std::min<int>(bitmap.getWidth(), slot.width);
+      if (fit == CoverFit::Center) art.x += (slot.width - art.width) / 2;
+      if (drawCoverThumbFill(renderer, bitmap, art)) return art;
+      // A truncated BMP may have painted rows wider than the fallback.
+      if (fit != CoverFit::Fixed) renderer.fillRect(art.x, art.y, art.width, art.height, false);
+    }
+  }
+  // Use the theme's nominal width, independent of the last successfully decoded book.
+  const int width = fit == CoverFit::Fixed ? slot.width : std::min(slot.width, slot.height * 3 / 5);
+  if (fit == CoverFit::Center) slot.x += (slot.width - width) / 2;
+  slot.width = width;
+  GeneratedCover::draw(renderer, slot, book.path);
+  return slot;
+}
+
 bool BaseTheme::drawCoverThumbFill(const GfxRenderer& renderer, const Bitmap& bitmap, Rect slot, const int xOffset) {
-  if (slot.width <= 0 || slot.height <= 0) return false;
+  // A clipped draw can finish without ever reading the missing rows of a truncated companion BMP.
+  if (slot.width <= 0 || slot.height <= 0 || !bitmap.hasCompletePixelData()) return false;
   // xOffset nudges the centered art sideways; the clip stays on the slot.
   const int x = slot.x + (slot.width - bitmap.getWidth()) / 2 + xOffset;
   const int y = slot.y + (slot.height - bitmap.getHeight()) / 2;
@@ -569,146 +611,26 @@ void BaseTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std:
   const bool hasContinueReading = !recentBooks.empty();
   const bool bookSelected = hasContinueReading && selectorIndex == 0;
 
-  // --- Top "book" card for the current title (selectorIndex == 0) ---
-  // When there's no cover image, use fixed size (half screen)
-  // When there's cover image, adapt width to image aspect ratio, keep height fixed at 400px
-  const int baseHeight = rect.height;  // Fixed height (400px)
-
-  int bookWidth, bookX;
-  bool hasCoverImage = false;
-
-  if (hasContinueReading && !recentBooks[0].coverBmpPath.empty()) {
-    // Try to get actual image dimensions from BMP header
-    const std::string coverBmpPath =
-        UITheme::getCoverThumbPath(recentBooks[0].coverBmpPath, BaseMetrics::values.homeCoverHeight);
-
-    HalFile file;
-    if (Storage.openFileForRead("HOME", coverBmpPath, file)) {
-      Bitmap bitmap(file);
-      if (bitmap.parseHeaders() == BmpReaderError::Ok) {
-        hasCoverImage = true;
-        const int imgWidth = bitmap.getWidth();
-        const int imgHeight = bitmap.getHeight();
-
-        // Calculate width based on aspect ratio, maintaining baseHeight
-        if (imgWidth > 0 && imgHeight > 0) {
-          const float aspectRatio = static_cast<float>(imgWidth) / static_cast<float>(imgHeight);
-          bookWidth = static_cast<int>(baseHeight * aspectRatio);
-
-          // Ensure width doesn't exceed reasonable limits (max 90% of screen width)
-          const int maxWidth = static_cast<int>(rect.width * 0.9f);
-          if (bookWidth > maxWidth) {
-            bookWidth = maxWidth;
-          }
-        } else {
-          bookWidth = rect.width / 2;  // Fallback
-        }
-      }
-    }
-  }
-
-  if (!hasCoverImage) {
-    // No cover: use half screen size
-    bookWidth = rect.width / 2;
-  }
-
-  bookX = rect.x + (rect.width - bookWidth) / 2;
+  const int imageWidth = hasContinueReading ? drawClassicBitmap(renderer, recentBooks[0], rect, bufferRestored) : 0;
+  const int bookWidth = imageWidth > 0 ? imageWidth : rect.width / 2;
+  const int bookX = rect.x + (rect.width - bookWidth) / 2;
   const int bookY = rect.y;
-  const int bookHeight = baseHeight;
-
-  // Bookmark dimensions (used in multiple places)
-  const int bookmarkWidth = bookWidth / 8;
-  const int bookmarkHeight = bookHeight / 5;
-  const int bookmarkX = bookX + bookWidth - bookmarkWidth - 10;
-  const int bookmarkY = bookY + 5;
-
-  // Draw book card regardless, fill with message based on `hasContinueReading`
-  {
-    // Draw cover image as background if available (inside the box)
-    // Only load from SD on first render, then use stored buffer
-
-    if (hasContinueReading && !recentBooks[0].coverBmpPath.empty() && !coverRendered) {
-      const std::string coverBmpPath =
-          UITheme::getCoverThumbPath(recentBooks[0].coverBmpPath, BaseMetrics::values.homeCoverHeight);
-
-      // First time: load cover from SD and render
-      HalFile file;
-      if (Storage.openFileForRead("HOME", coverBmpPath, file)) {
-        Bitmap bitmap(file);
-        if (bitmap.parseHeaders() == BmpReaderError::Ok) {
-          LOG_DBG("THEME", "Rendering bmp");
-
-          // The card matches the cover aspect except when width-capped; fill
-          // the card 1:1 and crop the overflow rather than rescale the dither.
-          drawCoverThumbFill(renderer, bitmap, Rect{bookX, bookY, bookWidth, bookHeight});
-
-          // Draw border around the card
-          renderer.drawRect(bookX, bookY, bookWidth, bookHeight);
-
-          // No bookmark ribbon when cover is shown - it would just cover the art
-
-          // Store the buffer with cover image for fast navigation
-          coverBufferStored = storeCoverBuffer();
-          coverRendered = coverBufferStored;  // Only consider it rendered if we successfully stored the buffer
-
-          // First render: if selected, draw selection indicators now
-          if (bookSelected) {
-            LOG_DBG("THEME", "Drawing selection");
-            renderer.drawRect(bookX + 1, bookY + 1, bookWidth - 2, bookHeight - 2);
-            renderer.drawRect(bookX + 2, bookY + 2, bookWidth - 4, bookHeight - 4);
-          }
-        }
-      }
-    }
-
-    if (!bufferRestored && !coverRendered) {
-      // No cover image: draw border or fill, plus bookmark as visual flair
-      if (bookSelected) {
-        renderer.fillRect(bookX, bookY, bookWidth, bookHeight);
-      } else {
-        renderer.drawRect(bookX, bookY, bookWidth, bookHeight);
-      }
-
-      // Draw bookmark ribbon when no cover image (visual decoration)
-      if (hasContinueReading) {
-        const int notchDepth = bookmarkHeight / 3;
-        const int centerX = bookmarkX + bookmarkWidth / 2;
-
-        const int xPoints[5] = {
-            bookmarkX,                  // top-left
-            bookmarkX + bookmarkWidth,  // top-right
-            bookmarkX + bookmarkWidth,  // bottom-right
-            centerX,                    // center notch point
-            bookmarkX                   // bottom-left
-        };
-        const int yPoints[5] = {
-            bookmarkY,                                // top-left
-            bookmarkY,                                // top-right
-            bookmarkY + bookmarkHeight,               // bottom-right
-            bookmarkY + bookmarkHeight - notchDepth,  // center notch point
-            bookmarkY + bookmarkHeight                // bottom-left
-        };
-
-        // Draw bookmark ribbon (inverted if selected)
-        renderer.fillPolygon(xPoints, yPoints, 5, !bookSelected);
-      }
-    }
-
-    // If buffer was restored, draw selection indicators if needed
-    if (bufferRestored && bookSelected && coverRendered) {
-      // Draw selection border (no bookmark inversion needed since cover has no bookmark)
-      renderer.drawRect(bookX + 1, bookY + 1, bookWidth - 2, bookHeight - 2);
-      renderer.drawRect(bookX + 2, bookY + 2, bookWidth - 4, bookHeight - 4);
-    }
-  }
+  const int bookHeight = rect.height;
 
   if (hasContinueReading) {
+    if (!bufferRestored) {
+      if (imageWidth > 0) {
+        renderer.drawRect(bookX, bookY, bookWidth, bookHeight);
+        coverBufferStored = storeCoverBuffer();
+        coverRendered = coverBufferStored;
+      } else {
+        // Classic can redraw generated art without allocating a snapshot on the C3.
+        GeneratedCover::draw(renderer, Rect{bookX, bookY, bookWidth, bookHeight}, recentBooks[0].path);
+      }
+    }
+    if (bookSelected) renderer.drawRect(bookX + 1, bookY + 1, bookWidth - 2, bookHeight - 2, 2, true);
     const std::string& lastBookTitle = recentBooks[0].title;
     const std::string& lastBookAuthor = recentBooks[0].author;
-
-    // Invert text colors based on selection state:
-    // - With cover: selected = white text on black box, unselected = black text on white box
-    // - Without cover: selected = white text on black card, unselected = black text on white card
 
     auto lines = renderer.wrappedText(UI_12_FONT_ID, lastBookTitle.c_str(), bookWidth - 40, 3);
 
@@ -725,8 +647,8 @@ void BaseTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std:
                                      ? std::string{}
                                      : renderer.truncatedText(UI_10_FONT_ID, lastBookAuthor.c_str(), bookWidth - 40);
 
-    // If cover image was rendered, draw box behind title and author
-    if (coverRendered) {
+    // Both real and generated art need opaque labels, even if the snapshot failed.
+    {
       constexpr int boxPadding = 8;
       // Calculate the max text width for the box
       int maxTextWidth = 0;
@@ -766,7 +688,7 @@ void BaseTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std:
 
     // "Continue Reading" label at the bottom
     const int continueY = bookY + bookHeight - renderer.getLineHeight(UI_10_FONT_ID) * 3 / 2;
-    if (coverRendered) {
+    {
       // Draw box behind "Continue Reading" text (inverted when selected: black box instead of white)
       const char* continueText = tr(STR_CONTINUE_READING);
       const int continueTextWidth = renderer.getTextWidth(UI_10_FONT_ID, continueText);
@@ -778,10 +700,9 @@ void BaseTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std:
       renderer.fillRect(continueBoxX, continueBoxY, continueBoxWidth, continueBoxHeight, bookSelected);
       renderer.drawRect(continueBoxX, continueBoxY, continueBoxWidth, continueBoxHeight, !bookSelected);
       renderer.drawCenteredText(UI_10_FONT_ID, continueY, continueText, !bookSelected);
-    } else {
-      renderer.drawCenteredText(UI_10_FONT_ID, continueY, tr(STR_CONTINUE_READING), !bookSelected);
     }
   } else {
+    renderer.drawRect(bookX, bookY, bookWidth, bookHeight);
     // No book to continue reading. Keep each line inside the empty cover frame: a longer translation
     // (e.g. Russian "Нет открытой книги") steps down one font size; wrapping is only the last resort.
     const int textWidth = std::max(1, bookWidth - 16);
