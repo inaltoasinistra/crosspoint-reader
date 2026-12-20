@@ -1,6 +1,7 @@
 # CrossPoint Reader — inaltoasinistra’s fork
 
 [Original CrossPoint README](README.upstream.md) ·
+[Install over USB](https://inaltoasinistra.github.io/crosspoint-installer/) ·
 [Fork releases](https://github.com/inaltoasinistra/crosspoint-reader/releases) ·
 [User guide](USER_GUIDE.md)
 
@@ -38,6 +39,12 @@ If upstream adopts a feature, builds based on that upstream version drop its cod
 
 ## Installing and updating
 
+For an unlocked Xteink X3, X4 or X4 Pro, open the
+[web installer](https://inaltoasinistra.github.io/crosspoint-installer/) in Chrome or Edge on a computer.
+Choose your reader and release, connect a USB data cable and follow the prompts.
+**Do not use it on a USB-locked reader.**
+Read the [USB lock warning](README.upstream.md#usb-locked-devices-xteink-unlocker) before installing.
+
 If you already run CrossPoint, you can install a build of this fork from the SD card:
 
 1. Open [this fork’s releases](https://github.com/inaltoasinistra/crosspoint-reader/releases) and choose a feature set.
@@ -47,6 +54,6 @@ If you already run CrossPoint, you can install a build of this fork from the SD 
 **Check for Updates** over Wi-Fi queries the official CrossPoint releases. Installing an official update replaces
 this fork and can remove its features. To stay on this fork, use the SD card procedure above for each update.
 
-For a first installation, see the [USB lock information](README.upstream.md#usb-locked-devices-xteink-unlocker)
-and [custom firmware instructions](README.upstream.md#web-installer-specific-version). Choose the `.bin` from this
-fork. To return to official CrossPoint, use the [official installer](https://crosspointreader.com/#flash-tools).
+For manual installation, follow the [custom firmware instructions](README.upstream.md#web-installer-specific-version).
+Choose the `.bin` from this fork. To return to official CrossPoint, use the
+[official installer](https://crosspointreader.com/install).
