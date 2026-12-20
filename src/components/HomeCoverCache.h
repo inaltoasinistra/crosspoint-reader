@@ -19,7 +19,7 @@ class HomeCoverCache {
   void prepare();
   void invalidate();
   void invalidate(size_t index);
-  bool paint(freeink::ui::Rect rect, size_t index, const std::string& path);
+  bool paint(freeink::ui::Rect rect, size_t index, const std::string& path, const std::string& bookPath);
 
  private:
   struct CachedCover {
