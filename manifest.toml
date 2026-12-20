@@ -1,0 +1,32 @@
+[build]
+required_first = ["serial-harness", "fork-readme"]
+
+[features.serial-harness]
+source = "tldr/serial-test-harness-1"
+old_parent = "28649f182028c74fd696509f5877d062559cad62"
+
+[features.fork-readme]
+source = "tldr/fork-readme"
+old_parent = "ebe706f9d04cea0e88326d9afe0f373261b510d6"
+
+[features.controls-lock-1]
+source = "tldr/controls-lock-1"
+old_parent = "8b2ba5e9f1ec48d9cbdb43204bdf52e8046cc451"
+conflicts = ["controls-lock-2"]
+
+[features.controls-lock-2]
+source = "tldr/controls-lock-2"
+old_parent = "42d58daaabcf469a2e5e1ba871714fb9dcf51d29"
+
+[features.dayglyph-clock]
+source = "tldr/dayglyph-clock"
+old_parent = "97230ba69f604787deeb6f64576fd87efe756f07"
+
+[profiles.daily]
+features = ["controls-lock-2", "dayglyph-clock"]
+
+[profiles.clock-only]
+features = ["dayglyph-clock"]
+
+[profiles.base]
+features = []
