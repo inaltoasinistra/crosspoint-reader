@@ -230,6 +230,11 @@ constexpr ThemeMetrics values = {.batteryWidth = 15,
 }
 
 class BaseTheme {
+ protected:
+  enum class CoverFit { Fixed, Left, Center };
+  static Rect drawHomeCover(const GfxRenderer& renderer, const RecentBook& book, Rect slot, int thumbHeight,
+                            CoverFit fit);
+
  public:
   virtual ~BaseTheme() = default;
 
