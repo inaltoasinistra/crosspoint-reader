@@ -113,6 +113,9 @@ The Home screen is the main entry point to the firmware. From here you can navig
 
 When saved reading progress is available, Lyra shows the percentage and a progress bar below the book title and author.
 
+If a book's cover is missing or unreadable, Home shows a pattern based on its filename.
+Moving the book to another folder keeps the pattern. Renaming it may change the pattern.
+
 ### 3.2 Reading Mode
 
 See [Reading Mode](#4-reading-mode) below for more information.
