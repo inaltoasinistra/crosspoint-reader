@@ -9,6 +9,8 @@
 #include "themes/BaseTheme.h"
 
 namespace {
+// FNV-1a over the exact UTF-8 filename, including case and extension. Moving a book keeps its cover;
+// identical filenames share one. Recompute it on each draw so no per-book seed or bitmap needs saving.
 uint32_t filenameHash(std::string_view path) {
   path.remove_prefix(path.find_last_of('/') + 1);
   uint32_t hash = 2166136261u;
@@ -30,8 +32,23 @@ enum class Pattern : uint8_t {
 };
 
 Pattern selectPattern(uint32_t seed) {
-  // Round 6.72 * sqrt(combinations) to byte weights: reward variety without letting Deco dominate.
-  static constexpr uint8_t WEIGHTS[] = {114, 70, 57, 171, 114, 66, 99, 242, 70, 121};
+  // Balanced selection favors patterns with more variants. Square-root weighting keeps Art Deco
+  // at about 22% of books even though it accounts for 1,296 of the 3,444 designs (38%).
+  // Count each pattern's parameter combinations, including both paper colors and any optional frame.
+  // Round 6.72 * sqrt(count) once: the scale keeps each weight in one byte and rounding error below
+  // 0.02 percentage points per pattern. Each share below is weight / TOTAL, in Pattern order.
+  static constexpr uint8_t WEIGHTS[] = {
+      114,  // Stripes      288 designs   10.14% of 1,124 tickets
+      70,   // Rectangles   108            6.23%
+      57,   // Checks        72            5.07%
+      171,  // Sunburst     648           15.21%
+      114,  // Bauhaus      288           10.14%
+      66,   // Mondrian      96            5.87%
+      99,   // Diamonds     216            8.81%
+      242,  // Art Deco   1,296           21.53%
+      70,   // Bands        108            6.23%
+      121,  // Rings        324           10.77%
+  };
   static_assert(std::size(WEIGHTS) == static_cast<unsigned>(Pattern::Rings));
   constexpr auto TOTAL = std::accumulate(std::begin(WEIGHTS), std::end(WEIGHTS), 0u);
   unsigned ticket = seed % TOTAL;
@@ -44,7 +61,9 @@ struct Point {
   int x, y;
 };
 
-// Keep geometry in the gallery's 180 x 270 units. Only rasterization depends on slot size.
+// The 156 x 246 drawing area leaves a 12-unit margin on a 180 x 270 cover. Fit it uniformly so a
+// different Home slot changes only the rasterization. Coarse parameter steps keep variants distinct
+// at thumbnail size: all 3,444 designs render differently at both 72 x 108 and 144 x 226.
 class Cover {
  public:
   Cover(const GfxRenderer& renderer, Rect slot, uint32_t seed)
@@ -109,7 +128,8 @@ class Cover {
   const bool ink;
   bool mirror = false;
 
-  // Multiply-high maps Xorshift32 to inclusive ranges without division.
+  // Multiply-high maps Xorshift32 to inclusive ranges without division. The filename fixes the sequence:
+  // changing weights can reassign patterns, and inserting a pick shifts every later choice in that sequence.
   int pick(int low, int high) {
     state ^= state << 13;
     state ^= state >> 17;
@@ -118,13 +138,16 @@ class Cover {
   }
 
   void drawFrame(Pattern pattern) {
+    // Every cover has a black outer edge. Rectangles and Mondrian already outline the art.
+    // Deco always has an inset; the other seven patterns choose plain or framed with equal probability.
     if (pattern == Pattern::Rectangles || pattern == Pattern::Mondrian) return;
     if (pattern != Pattern::Deco && !pick(0, 1)) return;
     rect(4, 4, 148, 238, 6);
-    // Deco already leaves room for the inset. Scale other patterns before rasterizing to preserve thin lines.
+    // Deco reserves space for the inset. Shrink the others before rasterizing to leave a gap and keep thin lines.
     if (pattern != Pattern::Deco) scale = scale * 5 / 6;
   }
 
+  // 540 is a common multiple of 180 and 270. Round symmetrically around the center to keep mirrored edges aligned.
   int size(int value) const { return (value * scale + (value < 0 ? -270 : 270)) / 540; }
   int stroke(int value) const { return std::max(1, size(value)); }
   int x(int u) const { return cx + size(mirror ? 78 - u : u - 78); }
@@ -147,7 +170,7 @@ class Cover {
       gfx.fillRect(left, top, w, h, ink);
       return;
     }
-    // Center the stroke on the path to match the calibration preview.
+    // Center the stroke on the path so adjacent Mondrian cells share a single line.
     const int t = stroke(outline);
     border(left - t / 2, top - t / 2, w + t, h + t, t, ink);
   }
@@ -190,7 +213,8 @@ class Cover {
 
   void stripes() {
     mirror = pick(0, 1);
-    // Rise over 156 units and secant in Q10 at 20, 35, 50 and 65 degrees.
+    // Rise over 156 units and secant in Q10 at 20, 35, 50 and 65 degrees. Project perpendicular
+    // spacing onto the vertical axis so steeper stripes keep the same apparent width and spacing.
     static constexpr uint16_t RISE[] = {57, 109, 186, 335};
     static constexpr uint16_t SEC[] = {1090, 1250, 1593, 2423};
     const int angle = pick(0, 3);
@@ -204,6 +228,7 @@ class Cover {
   }
 
   void rectangles() {
+    // Move each edge toward the same focal point, keeping the outer rectangle fixed as the count varies.
     const int count = pick(2, 4) * 2;
     const int u = 38 + pick(0, 2) * 40;
     const int v = 50 + pick(0, 2) * 73;
@@ -214,6 +239,7 @@ class Cover {
   }
 
   void checks() {
+    // Subtract the gap from the painted area so adding a paper seam preserves the grid pitch.
     const int w = pick(1, 3) * 16;
     const int h = pick(1, 3) * 16;
     const int gap = pick(0, 1) * 4;
@@ -241,6 +267,7 @@ class Cover {
     const int u = 18 + pick(0, 2) * 60;
     const int v = 23 + pick(0, 2) * 100;
     const int count = 7 + pick(0, 2) * 8;
+    // Measure aperture as a percentage of one ray's sector, so coverage is independent of ray count.
     const int aperture = 25 + pick(0, 2) * 20;
     auto endpoint = [&](int step) {
       const int phase = step * 4096 / (100 * count);
@@ -254,7 +281,8 @@ class Cover {
     circle(u, v, 6 + pick(0, 1) * 20);
   }
 
-  // Keep the cell sequence independent of the split and paper, as in the calibration tool.
+  // Bauhaus and Mondrian each use eight composition numbers as seeds. Spread them across 32 bits
+  // so adjacent numbers give different layouts. The same composition survives changes to paper or split.
   void selectComposition() { state = pick(1, 8) * 0x9e3779b9u; }
 
   void bauhaus() {
@@ -306,6 +334,7 @@ class Cover {
   }
 
   void diamonds() {
+    // Only the horizontal gap varies. Keep rows touching at the tips when aligned, or offset by half a pitch.
     const int w = pick(1, 3) * 10;
     const int h = pick(1, 3) * 12;
     const int pitch = 2 * w + pick(0, 2) * 7;
@@ -319,11 +348,14 @@ class Cover {
   }
 
   void deco() {
+    // Only Art Deco offers a halo. The smaller diamond fits inside it; both motifs use the same
+    // clearance for the ornaments. Six choices at each end give 36 layouts without storing templates.
     const int center = 99 + pick(0, 2) * 24;
     const bool halo = pick(0, 1);
     if (halo) circle(78, center, 25, 5);
     const int r = halo ? 10 : 24;
     diamond(78, center, r, r + 5);
+    // Each pair count divides 48 exactly, keeping the outermost wedges fixed as density changes.
     const int pitch = 48 / pick(2, 4);
     for (int edge = 18, near = center - 36; edge <= 228; edge += 210, near += 72) {
       const int layout = pick(0, 5);
@@ -340,6 +372,7 @@ class Cover {
   void bands() {
     const int thickness = 8 + pick(0, 2) * 16;
     const int gap = 8 + pick(0, 2) * 16;
+    // Keep the gap fixed. A full band is followed by zero, one or two half-height bands.
     const int period = pick(1, 3);
     for (int v = 0, i = 0; v < 246; ++i) {
       const int h = i % period ? thickness / 2 : thickness;
@@ -355,6 +388,7 @@ class Cover {
     const int width = (step * (20 + pick(0, 2) * 25) + 50) / 100;
     const int dx = std::max(u, 156 - u);
     const int dy = std::max(v, 246 - v);
+    // An off-center ring can reach just one corner. Stop once even its inner edge clears the farthest one.
     for (int r = step; r < 295 && (r - width) * (r - width) <= dx * dx + dy * dy; r += step) {
       circle(u, v, r, width);
     }
