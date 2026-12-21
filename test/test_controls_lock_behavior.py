@@ -62,7 +62,7 @@ struct HalGPIO {
 } gpio;
 struct HalHaptics { static void longPress(bool, int) {} };
 struct MappedInputManager {
-  enum class Button { Confirm, ScreenDown };
+  enum class Button { Confirm, Down, ScreenDown };
   bool blocked = false;
   mutable uint16_t longPressFiredButtons = 0, suppressedReleaseButtons = 0;
   mutable uint8_t heldConfirmButton = UINT8_MAX;
@@ -70,9 +70,12 @@ struct MappedInputManager {
   bool isPressed(Button b) const { return mapButton(b, &HalGPIO::isPressed); }
   unsigned long getHeldTime() const { return gpio.heldMs; }
   bool mapButton(Button b, bool (HalGPIO::*fn)(uint8_t) const) const {
+    if (b == Button::Down) return !blocked && (gpio.*fn)(HalGPIO::BTN_DOWN);
     return !blocked && b == Button::Confirm && (gpio.*fn)(SETTINGS.frontButtonConfirm);
   }
   void setInputBlocked(bool value) { blocked = value; }
+  bool maskedNavigation = false;
+  void suppressHeldNavigation() { maskedNavigation = true; }
   bool wasLongPressed(Button, unsigned long) const;
   void suppressNextRelease(Button) const;
   bool consumeSuppressedRelease() const;
@@ -162,6 +165,7 @@ int main() {
   ++nowMs;
   ++gpio.heldMs;
   assert(frame() && !controlsLocked);
+  assert(mappedInputManager.maskedNavigation);
   assert(!frame() && !controlsLocked);
   gpio.confirm = false;
   gpio.released = true;
@@ -263,6 +267,22 @@ int main() {
   // Sleeping after unlocking still starts locked on the next wake.
   boot();
   assert(controlsLocked);
+  // Web Settings can replace the binding while local buttons are locked.
+  const int redraws = activityManager.redraws;
+  SETTINGS.longPressMenuFunction = CrossPointSettings::LP_MENU_DISABLED;
+  assert(frame() && !controlsLocked && !mappedInputManager.blocked);
+  assert(activityManager.redraws == redraws + 1);
+  assert(!frame() && activityManager.redraws == redraws + 1);
+  // The earlier lock release happened while masked. A new click belongs to the new binding.
+  mappedInputManager.suppressNextRelease(MappedInputManager::Button::Confirm);
+  gpio.confirm = true;
+  frame();
+  gpio.confirm = false;
+  gpio.released = true;
+  frame();
+  assert(!mappedInputManager.consumeSuppressedRelease());
+  gpio.released = false;
+  SETTINGS.longPressMenuFunction = CrossPointSettings::LP_MENU_CONTROLS_LOCK;
   boot(true);
   assert(!controlsLocked);
   SETTINGS.longPressMenuFunction = CrossPointSettings::LP_MENU_DISABLED;

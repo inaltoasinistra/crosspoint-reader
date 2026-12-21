@@ -17,6 +17,7 @@ namespace fui = freeink::ui;
 void MappedInputManager::update(const bool deferHomeButtonAction) const {
   remoteInput.reset();
   gpio.update();
+  updateSuppressedNavigation();
   const bool powerHeld = gpio.isPressed(HalGPIO::BTN_POWER);
   const bool powerReleased = gpio.wasReleased(HalGPIO::BTN_POWER);
   const bool sharedConfirmRelease =
@@ -46,8 +47,7 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
   powerSingleClickFrame = false;
   const bool classifyPower =
       CrossPointSettings::hasPowerDoubleClick() && SETTINGS.doublePwrBtn != CrossPointSettings::IGNORE;
-  if (classifyPower && !gpio.isPressed(HalGPIO::BTN_DOWN) && !powerButtonInput.suppressesHold() &&
-      !wasPowerReleaseConsumed()) {
+  if (classifyPower && !isPressed(Button::Down) && !powerButtonInput.suppressesHold() && !wasPowerReleaseConsumed()) {
     const auto click = powerButtonClickInput.update(millis(), gpio.isPressed(HalGPIO::BTN_POWER),
                                                     wasShortPowerReleased(), gpio.getPowerButtonHeldTime());
     powerSingleClickFrame = click == PowerButtonClickInput::Click::Single;
@@ -139,7 +139,10 @@ void MappedInputManager::updateConfirmHold() const {
   if (held == heldConfirmButton) return;
   heldConfirmButton = held;
   confirmPressedAt = millis();
-  longPressFiredButtons &= ~(1u << static_cast<uint8_t>(Button::Confirm));
+  constexpr uint16_t confirmBit = 1u << static_cast<uint8_t>(Button::Confirm);
+  longPressFiredButtons &= ~confirmBit;
+  // The previous release may have happened under the lock, where activities could not consume it.
+  if (held != UINT8_MAX) suppressedReleaseButtons &= ~confirmBit;
 }
 
 bool MappedInputManager::isNavDirectionSwapped() const {
@@ -193,29 +196,51 @@ MappedInputManager::Button MappedInputManager::mapScreenDirection(const Button b
   return directions[orientation][direction];
 }
 
+void MappedInputManager::suppressHeldNavigation() {
+  // Releases masked while locked are stale. Only the unlocking Menu hold still owns its release.
+  suppressedReleaseButtons &= 1u << static_cast<uint8_t>(Button::Confirm);
+  // Mask physical contacts so all their page, navigation and orientation aliases stay quiet on unlock.
+  for (uint8_t key = HalGPIO::BTN_BACK; key <= HalGPIO::BTN_DOWN; ++key) {
+    if (key != SETTINGS.frontButtonConfirm && (gpio.isPressed(key) || gpio.wasReleased(key))) {
+      suppressedNavigation |= 1u << key;
+    }
+  }
+}
+
+void MappedInputManager::updateSuppressedNavigation() const {
+  if (!suppressedNavigation) return;
+  for (uint8_t key = HalGPIO::BTN_BACK; key <= HalGPIO::BTN_DOWN; ++key) {
+    // Keep the release frame masked, but never swallow a fresh press.
+    if (gpio.wasPressed(key) || (!gpio.isPressed(key) && !gpio.wasReleased(key))) {
+      suppressedNavigation &= ~(1u << key);
+    }
+  }
+}
+
 bool MappedInputManager::mapButton(const Button button, bool (HalGPIO::*fn)(uint8_t) const) const {
   if (inputBlocked) return false;
   const auto sideLayout = SETTINGS.sideButtonLayout;
+  const auto read = [&](uint8_t key) { return !(suppressedNavigation & (1u << key)) && (gpio.*fn)(key); };
 
   switch (button) {
     case Button::Back:
       // Logical Back maps to user-configured front button.
-      return (gpio.*fn)(SETTINGS.frontButtonBack);
+      return read(SETTINGS.frontButtonBack);
     case Button::Confirm:
       // Logical Confirm maps to user-configured front button.
-      return (gpio.*fn)(SETTINGS.frontButtonConfirm);
+      return read(SETTINGS.frontButtonConfirm);
     case Button::Left:
       // Logical Left maps to user-configured front button.
-      return (gpio.*fn)(SETTINGS.frontButtonLeft);
+      return read(SETTINGS.frontButtonLeft);
     case Button::Right:
       // Logical Right maps to user-configured front button.
-      return (gpio.*fn)(SETTINGS.frontButtonRight);
+      return read(SETTINGS.frontButtonRight);
     case Button::Up:
       // Side buttons remain fixed for Up/Down.
-      return (gpio.*fn)(HalGPIO::BTN_UP);
+      return read(HalGPIO::BTN_UP);
     case Button::Down:
       // Side buttons remain fixed for Up/Down.
-      return (gpio.*fn)(HalGPIO::BTN_DOWN);
+      return read(HalGPIO::BTN_DOWN);
     case Button::Power:
       // Power button bypasses remapping.
       return (gpio.*fn)(HalGPIO::BTN_POWER);
@@ -223,11 +248,11 @@ bool MappedInputManager::mapButton(const Button button, bool (HalGPIO::*fn)(uint
       // Reader page navigation uses side buttons and can be swapped via settings.
       switch (sideLayout) {
         case CrossPointSettings::PREV_NEXT:
-          return (gpio.*fn)(areSidePageButtonsSwapped() ? HalGPIO::BTN_DOWN : HalGPIO::BTN_UP);
+          return read(areSidePageButtonsSwapped() ? HalGPIO::BTN_DOWN : HalGPIO::BTN_UP);
         case CrossPointSettings::NEXT_PREV:
-          return (gpio.*fn)(areSidePageButtonsSwapped() ? HalGPIO::BTN_UP : HalGPIO::BTN_DOWN);
+          return read(areSidePageButtonsSwapped() ? HalGPIO::BTN_UP : HalGPIO::BTN_DOWN);
         case CrossPointSettings::PREV_PREV:
-          return (gpio.*fn)(HalGPIO::BTN_UP) || (gpio.*fn)(HalGPIO::BTN_DOWN);
+          return read(HalGPIO::BTN_UP) || read(HalGPIO::BTN_DOWN);
         case CrossPointSettings::NEXT_NEXT:
         case CrossPointSettings::SIDE_BUTTONS_DISABLED:
         default:
@@ -237,11 +262,11 @@ bool MappedInputManager::mapButton(const Button button, bool (HalGPIO::*fn)(uint
       // Reader page navigation uses side buttons and can be swapped via settings.
       switch (sideLayout) {
         case CrossPointSettings::PREV_NEXT:
-          return (gpio.*fn)(areSidePageButtonsSwapped() ? HalGPIO::BTN_UP : HalGPIO::BTN_DOWN);
+          return read(areSidePageButtonsSwapped() ? HalGPIO::BTN_UP : HalGPIO::BTN_DOWN);
         case CrossPointSettings::NEXT_PREV:
-          return (gpio.*fn)(areSidePageButtonsSwapped() ? HalGPIO::BTN_DOWN : HalGPIO::BTN_UP);
+          return read(areSidePageButtonsSwapped() ? HalGPIO::BTN_DOWN : HalGPIO::BTN_UP);
         case CrossPointSettings::NEXT_NEXT:
-          return (gpio.*fn)(HalGPIO::BTN_UP) || (gpio.*fn)(HalGPIO::BTN_DOWN);
+          return read(HalGPIO::BTN_UP) || read(HalGPIO::BTN_DOWN);
         case CrossPointSettings::PREV_PREV:
         case CrossPointSettings::SIDE_BUTTONS_DISABLED:
         default:

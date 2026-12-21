@@ -26,10 +26,11 @@ stub = r"""
 struct HalGPIO {
   enum { BTN_BACK, BTN_CONFIRM, BTN_LEFT, BTN_RIGHT, BTN_UP, BTN_DOWN, BTN_POWER };
   int pressed = -1;
+  int released = -1;
   bool touch = false;
   bool hasTouch() const { return touch; }
   bool wasPressed(uint8_t b) const { return pressed == b; }
-  bool wasReleased(uint8_t b) const { return pressed == b; }
+  bool wasReleased(uint8_t b) const { return pressed == b || released == b; }
   bool isPressed(uint8_t b) const { return pressed == b; }
   bool isPowerButtonPhysicallyPressed() const { return isPressed(BTN_POWER); }
 };
@@ -133,6 +134,24 @@ int main() {
   checkPreview(renderer);
   MappedInputManager input(gpio, renderer);
   using Button = MappedInputManager::Button;
+  // The earlier page hold ended under lock, where release events were masked.
+  const uint16_t confirmBit = 1u << static_cast<uint8_t>(Button::Confirm);
+  input.suppressedReleaseButtons = confirmBit | (1u << static_cast<uint8_t>(Button::PageBack));
+  gpio.pressed = HalGPIO::BTN_DOWN;
+  input.suppressHeldNavigation();
+  assert(input.suppressedReleaseButtons == confirmBit);
+  assert(!input.mapButton(Button::PageForward, &HalGPIO::isPressed));
+  assert(!input.mapButton(Button::NavNext, &HalGPIO::isPressed));
+  gpio.pressed = HalGPIO::BTN_LEFT;
+  gpio.released = HalGPIO::BTN_DOWN;
+  input.updateSuppressedNavigation();
+  assert(!input.wasReleased(Button::PageForward));
+  assert(input.wasPressed(Button::Left));
+  gpio.pressed = gpio.released = -1;
+  input.updateSuppressedNavigation();
+  gpio.pressed = HalGPIO::BTN_DOWN;
+  assert(input.wasPressed(Button::PageForward));
+  gpio.pressed = -1;
   int checks = 0;
   // Columns: portrait, landscape CW, upside-down portrait, landscape CCW.
   constexpr bool expectedSideSwaps[2][4] = {
