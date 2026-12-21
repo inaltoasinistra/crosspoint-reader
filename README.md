@@ -13,7 +13,8 @@ Each release names **every feature it adds to the upstream version**, so you can
 For example, **`v2.0.0-cl-dg-gc.1`** is based on CrossPoint `2.0.0` and includes all three features below:
 
 - **`cl` — [Controls Lock](USER_GUIDE.md#363-controls).** On the X3 and X4, set **Settings → Controls →
-  Long-Press Menu** to **Controls lock**. Hold **Menu** for one second on Home or while reading to lock or unlock.
+  Front buttons → Menu long press** to **Controls lock**. Hold **Menu** for one second on Home or while reading
+  to lock or unlock.
   The reader wakes locked while this setting is active. Bluetooth page turners still work.
   The X4 Pro has a touchscreen and does not offer this action.
 - **`dg` — [Dayglyph](https://github.com/inaltoasinistra/dayglyph).** Two symbols before the clock show the local
