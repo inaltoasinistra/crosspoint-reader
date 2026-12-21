@@ -353,6 +353,7 @@ Side buttons, and Taps and gestures where supported by the device. See the
   - "Page Turn" - A short press in reading mode turns to the next page; a long press turns the device off
   - "Links and Footnotes" - A short press in reading mode opens link selection. If the page has only one link, it opens directly. After following a link, a short press returns to the previous location.
   - "Refresh" - A short press triggers a manual full-screen refresh, useful for clearing ghosting
+  - "Controls lock" - Toggle [Controls Lock](#controls-lock) on button-only devices with a separate Power key.
 
 #### 3.6.4 System
 
@@ -692,15 +693,19 @@ On the **Xteink X3**, the gyroscope can be used to turn pages by tilting the dev
 
 ### Controls Lock
 
-On button-only devices, set **Settings → Controls → Front buttons → Menu long press** to **Controls lock**.
-Hold **Menu (Confirm)** for one second to toggle the lock on Home, in menus, or while reading.
-Release the button before toggling again. The gesture follows your Confirm button mapping.
+On button-only devices, open **Settings → Controls** and set either or both of these actions to **Controls lock**:
+
+- **Power button → Short click**: Press and release Power briefly. This requires a separate Power key.
+  If you assign a double-click action, the reader waits half a second for a second click.
+- **Front buttons → Menu long press**: Hold Menu (Confirm) for one second. This follows your Confirm button mapping.
+
+With both enabled, you can lock with one gesture and unlock with the other.
 When unlocked, screens with their own Menu hold keep it: for example, hold Menu in Files to see
 entry actions (including Delete), on the percentage slider to open its keypad, or on the keyboard to enter
 an alternate character.
-To lock, leave that screen and hold Menu on Home or the reading page.
-If already locked, hold Menu to unlock even on a screen with its own Menu hold.
-Touch devices do not offer this Menu long-press action.
+If you assigned short Power, it works on those screens too.
+If you assigned Menu, return to Home or the reading page to lock. You can still hold Menu to unlock on any of
+those screens.
 While locked, a padlock appears beside reader status text and in the Home/menu header.
 
 While locked:
@@ -713,7 +718,7 @@ The lock remains active across Home, menus and books; Boot, Sleep and the exclus
 Every boot or wake starts locked while the action is assigned, even if you unlocked before sleeping.
 This prevents accidental input after a spurious wake from changing your page.
 An internal restart after syncing progress does not re-lock the controls.
-Choosing another Menu long-press action unlocks the reader and disables locking on future wakes.
+Removing the last **Controls lock** assignment unlocks the reader and disables locking on future wakes.
 Screenshots capture the current page without undoing a recent page turn.
 
 ### Links and footnotes

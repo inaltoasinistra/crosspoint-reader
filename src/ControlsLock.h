@@ -9,7 +9,12 @@
 // Main-loop owned state; the render task reads it for status icons.
 extern std::atomic<bool> controlsLocked;
 
-inline bool controlsLockEnabled() {
-  // Touch boards hide Menu long-press and have no physical Menu hold to unlock.
+inline bool menuControlsLockEnabled() {
   return !BoardConfig::hasTouch() && SETTINGS.longPressMenuFunction == CrossPointSettings::LP_MENU_CONTROLS_LOCK;
 }
+
+inline bool powerControlsLockEnabled() {
+  return CrossPointSettings::supportsPowerLock() && SETTINGS.shortPwrBtn == CrossPointSettings::PWR_CONTROLS_LOCK;
+}
+
+inline bool controlsLockEnabled() { return menuControlsLockEnabled() || powerControlsLockEnabled(); }
