@@ -343,6 +343,7 @@ Side buttons, and Taps and gestures where supported by the device. See the
   - "CrossPoint Sync" - Hold Confirm (~1 second) to launch KOReader sync directly.
   - "Dictionary" - Hold Confirm (~0.4 second) to start dictionary word selection on the current page (see [docs/dictionary.md](docs/dictionary.md)).
   - "Create Clipping" - Hold Confirm (~0.4 second) to start clipping selection on the current page.
+  - "Controls lock" - Hold Confirm for one second to toggle [Controls Lock](#controls-lock). The reader wakes locked.
   - "Disabled" - Long-press is ignored; only short-press opens the reader menu.
 
 - **Short click**: Controls the effect of a short click of the power button:
@@ -352,7 +353,6 @@ Side buttons, and Taps and gestures where supported by the device. See the
   - "Page Turn" - A short press in reading mode turns to the next page; a long press turns the device off
   - "Links and Footnotes" - A short press in reading mode opens link selection. If the page has only one link, it opens directly. After following a link, a short press returns to the previous location.
   - "Refresh" - A short press triggers a manual full-screen refresh, useful for clearing ghosting
-- **Long-press Menu → Controls lock**: Enables [Controls Lock](#controls-lock) and starts locked after every wake.
 
 #### 3.6.4 System
 
@@ -692,11 +692,12 @@ On the **Xteink X3**, the gyroscope can be used to turn pages by tilting the dev
 
 ### Controls Lock
 
-On button-only devices, assign **Settings → Controls → Long-press Menu** to **Controls lock**.
+On button-only devices, set **Settings → Controls → Front buttons → Menu long press** to **Controls lock**.
 Hold **Menu (Confirm)** for one second to toggle the lock on Home, in menus, or while reading.
 Release the button before toggling again. The gesture follows your Confirm button mapping.
 When unlocked, screens with their own Menu hold keep it: for example, hold Menu in Files to see
-entry actions (including Delete), or on the keyboard to enter an alternate character.
+entry actions (including Delete), on the percentage slider to open its keypad, or on the keyboard to enter
+an alternate character.
 To lock, leave that screen and hold Menu on Home or the reading page.
 If already locked, hold Menu to unlock even on a screen with its own Menu hold.
 Touch devices do not offer this Menu long-press action.
@@ -712,7 +713,7 @@ The lock remains active across Home, menus and books; Boot, Sleep and the exclus
 Every boot or wake starts locked while the action is assigned, even if you unlocked before sleeping.
 This prevents accidental input after a spurious wake from changing your page.
 An internal restart after syncing progress does not re-lock the controls.
-Choosing another Menu long-press action disables locking on future wakes.
+Choosing another Menu long-press action unlocks the reader and disables locking on future wakes.
 Screenshots capture the current page without undoing a recent page turn.
 
 ### Links and footnotes

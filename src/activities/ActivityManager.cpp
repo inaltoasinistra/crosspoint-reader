@@ -445,6 +445,8 @@ bool ActivityManager::acceptsControlsLock() const {
 bool ActivityManager::ownsConfirmHold() const { return currentActivity && currentActivity->ownsConfirmHold(); }
 
 void ActivityManager::onControlsLocked() {
+  // A reader under a selection dialog can still have local page turns queued.
+  for (const auto& activity : stackActivities) activity->onControlsLocked();
   if (currentActivity) currentActivity->onControlsLocked();
 }
 

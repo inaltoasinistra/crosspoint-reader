@@ -590,7 +590,20 @@ void WifiSelectionActivity::checkConnectionStatus() {
   }
 }
 
+bool WifiSelectionActivity::updatePromptConfirm() {
+  // A release from the connection screen must never accept a newly displayed credential prompt.
+  if (state != WifiSelectionState::SAVE_PROMPT && state != WifiSelectionState::FORGET_PROMPT) {
+    promptConfirmHeld = false;
+    return false;
+  }
+  using Button = MappedInputManager::Button;
+  const bool startedHere = promptConfirmHeld || mappedInput.wasPressed(Button::Confirm);
+  promptConfirmHeld = startedHere && mappedInput.isPressed(Button::Confirm);
+  return startedHere && mappedInput.wasReleased(Button::Confirm);
+}
+
 void WifiSelectionActivity::loop() {
+  const bool promptConfirmed = updatePromptConfirm();
   // Check scan progress
   if (state == WifiSelectionState::SCANNING) {
     if (mappedInput.wasPressed(MappedInputManager::Button::Back)) {
@@ -666,7 +679,7 @@ void WifiSelectionActivity::loop() {
         savePromptSelection++;
         requestUpdate();
       }
-    } else if (mappedInput.wasPressed(MappedInputManager::Button::Confirm)) {
+    } else if (promptConfirmed) {
       if (savePromptSelection == 0) {
         // User chose "Yes" - save the password
         RenderLock lock(*this);
@@ -701,7 +714,7 @@ void WifiSelectionActivity::loop() {
         forgetPromptSelection++;
         requestUpdate();
       }
-    } else if (mappedInput.wasPressed(MappedInputManager::Button::Confirm)) {
+    } else if (promptConfirmed) {
       if (forgetPromptSelection == 1) {
         RenderLock lock(*this);
         // User chose "Forget network" - forget the network
@@ -733,7 +746,7 @@ void WifiSelectionActivity::loop() {
   // Handle connection failed state
   if (state == WifiSelectionState::CONNECTION_FAILED) {
     if (mappedInput.wasPressed(MappedInputManager::Button::Back) ||
-        mappedInput.wasPressed(MappedInputManager::Button::Confirm)) {
+        mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
       // If we were auto-connecting or using a saved credential, offer to forget
       // the network
       if (autoConnecting || usedSavedPassword) {
