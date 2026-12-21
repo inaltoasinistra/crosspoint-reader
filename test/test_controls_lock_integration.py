@@ -47,6 +47,16 @@ class TestControlsLockIntegration(unittest.TestCase):
         self.assertNotIn("lockOnWake", settings)
         self.assertIn("StrId::STR_CONTROLS_LOCK", (ROOT / "src/SettingsList.h").read_text())
 
+    def test_short_click_only(self) -> None:
+        settings = (ROOT / "src/SettingsList.h").read_text()
+        common, rest = settings.split("shortPowerButtonOptions() {", 1)
+        single, double = rest.split("doublePowerButtonOptions() {", 1)
+        self.assertIn("CrossPointSettings::supportsPowerLock()", single)
+        self.assertIn("StrId::STR_CONTROLS_LOCK, CrossPointSettings::PWR_CONTROLS_LOCK", single)
+        self.assertNotIn("PWR_CONTROLS_LOCK", common)
+        self.assertIn("commonPowerButtonOptions()", double)
+        self.assertNotIn("shortPowerButtonOptions()", double)
+
     def test_indicators(self) -> None:
         base = (ROOT / "src/components/themes/BaseTheme.cpp").read_text()
         self.assertIn("drawLeftStatusIcon(LockStatusIcon)", base)

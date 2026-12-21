@@ -57,11 +57,19 @@ class MappedInputManager {
     if (inputBlocked) return false;
     return powerSingleClickFrame || (wasReleased(Button::Power) && wasShortPowerReleased());
   }
+  bool takePowerSingleClick() {
+    if (!wasPowerSingleClick()) return false;
+    // Hide the unlock click from activities without suppressing a subsequent press.
+    powerSingleClickFrame = false;
+    powerButtonInput.clearShortRelease();
+    return true;
+  }
   void resetPowerButtonInput() const {
     powerButtonClickInput.reset();
     powerSingleClickFrame = false;
     powerSleepFrame = false;
     deferredPowerSleepFrame = false;
+    deferredPowerLock = false;
   }
   bool isPowerHeld() const {
 #ifdef SIMULATOR
@@ -195,6 +203,7 @@ class MappedInputManager {
   mutable bool powerSingleClickFrame = false;
   mutable bool powerSleepFrame = false;
   mutable bool deferredPowerSleepFrame = false;
+  mutable bool deferredPowerLock = false;
   mutable HomeButtonAction homeAction = HomeButtonAction::Ignore;
   mutable HomeButtonAction deferredHomeAction = HomeButtonAction::Ignore;
   bool inputBlocked = false;

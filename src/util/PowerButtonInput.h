@@ -29,6 +29,10 @@ class PowerButtonInput {
   }
 
   bool wasShortReleased() const { return shortRelease; }
+  void clearShortRelease() { shortRelease = false; }
+  void suppressShortClick() {
+    if (state == State::Normal) state = State::LongOnly;
+  }
   bool shouldSleep() const { return sleepRequested; }
   bool wasReleaseConsumed() const { return consumedRelease; }
   bool suppressesHold() const { return state == State::Suppressed; }

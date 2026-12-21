@@ -1033,6 +1033,8 @@ bool controlsLockChangeRequested() {
   // Web Settings can remove the unlock binding while local input is blocked.
   if (!controlsLockEnabled()) return controlsLocked;
   if (!activityManager.acceptsControlsLock()) return false;
+  if (powerControlsLockEnabled() && mappedInputManager.takePowerSingleClick()) return true;
+  if (!menuControlsLockEnabled()) return false;
   if (!controlsLocked && activityManager.ownsConfirmHold()) return false;
   return mappedInputManager.wasLongPressed(MappedInputManager::Button::Confirm, 1000);
 }
@@ -1075,7 +1077,7 @@ void loop() {
   static unsigned long lastMemPrint = 0;
 
   gpio.setSharedConfirmPowerShortPressEmitsPower(SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::SLEEP);
-  // Poll the physical Menu hold before masking local input so it can also unlock.
+  // Both unlock gestures need the input frame before local controls are masked.
   mappedInputManager.setInputBlocked(false);
   mappedInputManager.update();
   const bool lockToggled = updateControlsLock();

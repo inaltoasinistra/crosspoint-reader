@@ -32,7 +32,7 @@ stub = r"""
 struct HalGPIO {
   enum { BTN_BACK, BTN_CONFIRM, BTN_LEFT, BTN_RIGHT, BTN_UP, BTN_DOWN, BTN_POWER };
   bool pressed = false, released = false, held = false;
-  bool physicalPowerHeld = false;
+  bool physicalPowerHeld = false, downHeld = false;
   uint8_t button = 0;
   unsigned long powerHeldMs = 20;
   void update() {}
@@ -40,7 +40,7 @@ struct HalGPIO {
   bool wasAnyReleased() const { return released; }
   bool wasPressed(uint8_t b) const { return b == button && pressed; }
   bool wasReleased(uint8_t b) const { return b == button && released; }
-  bool isPressed(uint8_t b) const { return b == button && held; }
+  bool isPressed(uint8_t b) const { return (b == button && held) || (b == BTN_DOWN && downHeld); }
   bool isPowerButtonPhysicallyPressed() const { return physicalPowerHeld; }
   bool hasTouch() const { return true; }
   unsigned long getHeldTime() const { return 900; }
@@ -314,11 +314,60 @@ void checkPowerClicks() {
   MappedInputManager input(gpio, renderer);
   input.beginPowerInput(false, false);
   gpio.button = HalGPIO::BTN_POWER;
-  auto frame = [&](unsigned long time, bool pressed, bool held, bool released, unsigned long duration) {
+  auto frame = [&](unsigned long time, bool pressed, bool held, bool released, unsigned long duration,
+                   bool defer = false) {
     clockMs = time;
     gpio.pressed = pressed; gpio.held = held; gpio.released = released; gpio.powerHeldMs = duration;
-    input.update();
+    input.update(defer);
   };
+  SETTINGS.shortPwrBtn = CrossPointSettings::PWR_CONTROLS_LOCK;
+  for (int action : {CrossPointSettings::IGNORE, CrossPointSettings::PAGE_TURN}) {
+    SETTINGS.doublePwrBtn = action;
+    frame(100, true, true, false, 0);
+    frame(120, false, false, true, 20);
+    if (action != CrossPointSettings::IGNORE) {
+      assert(!input.takePowerSingleClick());
+      frame(621, false, false, false, 0);
+    }
+    assert(input.takePowerSingleClick());
+    assert(!input.takePowerSingleClick() && !pickerConfirms(input));
+    for (bool powerFirst : {true, false}) {
+      gpio.downHeld = true;
+      frame(630, true, true, false, 0);
+      gpio.downHeld = powerFirst;
+      if (!powerFirst) frame(640, false, true, false, 10);
+      frame(650, false, false, true, 20);
+      assert(!input.takePowerSingleClick());
+      gpio.downHeld = false;
+      frame(1160, false, false, false, 0);
+      assert(!input.takePowerSingleClick());
+    }
+    for (bool locked : {false, true}) {
+      input.setInputBlocked(locked);
+      frame(1200, true, true, false, 0, true);
+      frame(1220, false, false, true, 20, true);
+      frame(1730, false, false, false, 0, true);
+      frame(1740, false, false, false, 0, true);
+      input.setInputBlocked(false);
+      frame(1750, false, false, false, 0);
+      assert(input.takePowerSingleClick());
+      frame(1760, false, false, false, 0);
+      assert(!input.takePowerSingleClick());
+    }
+    gpio.downHeld = true;
+    frame(1800, true, true, false, 0);
+    frame(2300, false, true, false, 500);
+    assert(input.powerSleepRequested());
+    gpio.downHeld = false;
+    frame(2310, false, false, true, 510);
+    assert(!input.takePowerSingleClick());
+  }
+  frame(700, true, true, false, 0);
+  input.consumePowerGesture();  // Screenshot owns this press.
+  frame(720, false, false, true, 20);
+  frame(1300, false, false, false, 0);
+  assert(!input.takePowerSingleClick());
+  SETTINGS.shortPwrBtn = CrossPointSettings::PWR_CONFIRM;
   frame(2000, true, true, false, 0);
   frame(2020, false, false, true, 20);
   assert(input.homeButtonAction() == HomeButtonAction::Ignore);

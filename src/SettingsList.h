@@ -208,7 +208,7 @@ struct ShortPowerButtonOption {
 };
 
 // Menu order differs from the persisted enum order, so map by value.
-inline std::vector<ShortPowerButtonOption> shortPowerButtonOptions() {
+inline std::vector<ShortPowerButtonOption> commonPowerButtonOptions() {
   std::vector<ShortPowerButtonOption> options = {{StrId::STR_IGNORE, CrossPointSettings::IGNORE},
                                                  {StrId::STR_SLEEP, CrossPointSettings::SLEEP},
                                                  {StrId::STR_PAGE_TURN, CrossPointSettings::PAGE_TURN},
@@ -226,6 +226,14 @@ inline std::vector<ShortPowerButtonOption> shortPowerButtonOptions() {
     options.push_back({StrId::STR_BOOKMARK_OPTION, CrossPointSettings::PWR_BOOKMARK});
     options.push_back({StrId::STR_KOSYNC, CrossPointSettings::PWR_SYNC});
     options.push_back({StrId::STR_READER_MENU, CrossPointSettings::PWR_READER_MENU});
+  }
+  return options;
+}
+
+inline std::vector<ShortPowerButtonOption> shortPowerButtonOptions() {
+  auto options = commonPowerButtonOptions();
+  if (CrossPointSettings::supportsPowerLock()) {
+    options.push_back({StrId::STR_CONTROLS_LOCK, CrossPointSettings::PWR_CONTROLS_LOCK});
   }
   return options;
 }
@@ -255,7 +263,7 @@ inline SettingInfo buildShortPowerButtonSetting() {
 }
 
 inline std::vector<ShortPowerButtonOption> doublePowerButtonOptions() {
-  auto options = shortPowerButtonOptions();
+  auto options = commonPowerButtonOptions();
   if (Frontlight.present()) options.push_back({StrId::STR_FRONTLIGHT, CrossPointSettings::PWR_FRONTLIGHT});
   return options;
 }
