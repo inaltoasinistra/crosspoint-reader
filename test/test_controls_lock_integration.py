@@ -8,6 +8,26 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestControlsLockIntegration(unittest.TestCase):
+    def test_percent_slider_owns_hold(self) -> None:
+        slider = (ROOT / "src/activities/reader/EpubReaderPercentSelectionActivity.h").read_text()
+        self.assertIn("ownsConfirmHold() const override { return !keypadActive; }", slider)
+
+    def test_wifi_prompts_wait_for_release(self) -> None:
+        wifi = (ROOT / "src/activities/network/WifiSelectionActivity.cpp").read_text()
+        for state in ("SAVE_PROMPT", "FORGET_PROMPT"):
+            prompt = wifi.split(f"if (state == WifiSelectionState::{state}) {{", 1)[1].split("\n  }", 1)[0]
+            self.assertIn("promptConfirmed", prompt)
+            self.assertNotIn("mappedInput.wasPressed(MappedInputManager::Button::Confirm)", prompt)
+
+    def test_screenshot_respects_unlock(self) -> None:
+        main = (ROOT / "src/main.cpp").read_text()
+        self.assertNotIn("gpio.isPressed(HalGPIO::BTN_DOWN)", main.split("ChordPoll updateButtonChords()", 1)[1])
+
+    def test_suspended_reader_notified(self) -> None:
+        manager = (ROOT / "src/activities/ActivityManager.cpp").read_text()
+        notify = manager.split("void ActivityManager::onControlsLocked() {", 1)[1].split("\n}", 1)[0]
+        self.assertIn("for (const auto& activity : stackActivities) activity->onControlsLocked();", notify)
+
     def test_files_hold_ownership(self) -> None:
         browser = ROOT / "src/activities/home/FileBrowserActivity"
         self.assertIn("ownsConfirmHold() const override { return mode == Mode::Books; }",

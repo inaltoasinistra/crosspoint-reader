@@ -97,6 +97,8 @@ class WifiSelectionActivity final : public Activity, private UiAppHost {
   // Save/forget prompt selection (0 = Yes, 1 = No)
   int savePromptSelection = 0;
   int forgetPromptSelection = 0;
+  bool promptConfirmHeld = false;
+  bool updatePromptConfirm();
 
   // Connection timeout
   static constexpr unsigned long CONNECTION_TIMEOUT_MS = 15000;

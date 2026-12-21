@@ -1029,12 +1029,22 @@ struct ChordPoll {
   bool held;   // A chord owns its buttons; their input must not reach activities
 };
 
-bool updateControlsLock() {
-  if (!controlsLockEnabled() || !activityManager.acceptsControlsLock()) return false;
+bool controlsLockChangeRequested() {
+  // Web Settings can remove the unlock binding while local input is blocked.
+  if (!controlsLockEnabled()) return controlsLocked;
+  if (!activityManager.acceptsControlsLock()) return false;
   if (!controlsLocked && activityManager.ownsConfirmHold()) return false;
-  if (!mappedInputManager.wasLongPressed(MappedInputManager::Button::Confirm, 1000)) return false;
+  return mappedInputManager.wasLongPressed(MappedInputManager::Button::Confirm, 1000);
+}
+
+bool updateControlsLock() {
+  if (!controlsLockChangeRequested()) return false;
   controlsLocked = !controlsLocked;
-  if (controlsLocked) activityManager.onControlsLocked();
+  if (controlsLocked) {
+    activityManager.onControlsLocked();
+  } else {
+    mappedInputManager.suppressHeldNavigation();
+  }
   // Drop a tilt queued before the transition rather than replaying it after unlock.
   halTiltSensor.clearPendingEvents();
   activityManager.requestUpdate();
@@ -1048,7 +1058,8 @@ ChordPoll updateButtonChords() {
     screenshotChord.reset();
     return {false, false};
   }
-  const bool fired = screenshotChord.update(gpio.isPressed(HalGPIO::BTN_POWER), gpio.isPressed(HalGPIO::BTN_DOWN));
+  const bool fired = screenshotChord.update(gpio.isPressed(HalGPIO::BTN_POWER),
+                                            mappedInputManager.isPressed(MappedInputManager::Button::Down));
   if (fired) {
     RenderLock lock;
     ScreenshotUtil::takeScreenshot(renderer);
@@ -1261,8 +1272,8 @@ void loop() {
   // Check for any user activity (button press or release) or active background work
   static unsigned long lastActivityTime = millis();
   const bool localInput = gpio.wasAnyPressed() || gpio.wasAnyReleased() || gpio.wasTouchActivity();
-  const bool userInput = lockToggled || chords.fired || (localInput && !inputLocked) || halTiltSensor.hadActivity() ||
-                         remoteActed;
+  const bool userInput =
+      lockToggled || chords.fired || (localInput && !inputLocked) || halTiltSensor.hadActivity() || remoteActed;
   if (userInput) lastInputTime = millis();
   idleDisplayWhileAwake();
   if (SerialCommands::hostLeft() || userInput || activityManager.preventAutoSleep() || debugWifiConnecting ||
@@ -1314,7 +1325,7 @@ void loop() {
 
   if (!awaitingClickWindow && millis() >= allowSleepAt && mappedInputManager.powerSleepRequested()) {
     // If the screenshot combination is potentially being pressed, don't sleep
-    if (!inputLocked && gpio.isPressed(HalGPIO::BTN_DOWN)) {
+    if (!inputLocked && mappedInputManager.isPressed(MappedInputManager::Button::Down)) {
       return;
     }
     LOG_DBG("MAIN", "Power button held %lums, sleeping", gpio.getPowerButtonHeldTime());
