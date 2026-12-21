@@ -20,6 +20,11 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
   updateSuppressedNavigation();
   const bool powerHeld = gpio.isPressed(HalGPIO::BTN_POWER);
   const bool powerReleased = gpio.wasReleased(HalGPIO::BTN_POWER);
+  // A blocked screenshot must not unlock on either release order. Keep long Power sleep available.
+  const bool lockOnClick = SETTINGS.shortPwrBtn == CrossPointSettings::PWR_CONTROLS_LOCK;
+  if (lockOnClick && powerHeld && (inputBlocked ? gpio.isPressed(HalGPIO::BTN_DOWN) : isPressed(Button::Down))) {
+    powerButtonInput.suppressShortClick();
+  }
   const bool sharedConfirmRelease =
       BoardConfig::ACTIVE.inputStyle == BoardConfig::InputStyle::DigitalConfirmPowerHold &&
       gpio.wasReleased(HalGPIO::BTN_CONFIRM);
@@ -110,9 +115,15 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
   }
   if (deferHomeButtonAction) {
     deferredPowerSleepFrame = deferredPowerSleepFrame || powerSleepFrame;
+    // Transfer polls may run with local input masked. Deliver one lock request when the main loop resumes.
+    if (lockOnClick && (powerSingleClickFrame || (!classifyPower && wasShortPowerReleased()))) {
+      deferredPowerLock = true;
+    }
   } else {
     powerSleepFrame = powerSleepFrame || deferredPowerSleepFrame;
     deferredPowerSleepFrame = false;
+    if (lockOnClick && deferredPowerLock) powerSingleClickFrame = true;
+    deferredPowerLock = false;
   }
   if (deferHomeButtonAction) {
     // Keep the first action observed during a synchronous transfer. Home must
@@ -201,7 +212,8 @@ void MappedInputManager::suppressHeldNavigation() {
   suppressedReleaseButtons &= 1u << static_cast<uint8_t>(Button::Confirm);
   // Mask physical contacts so all their page, navigation and orientation aliases stay quiet on unlock.
   for (uint8_t key = HalGPIO::BTN_BACK; key <= HalGPIO::BTN_DOWN; ++key) {
-    if (key != SETTINGS.frontButtonConfirm && (gpio.isPressed(key) || gpio.wasReleased(key))) {
+    if (key == SETTINGS.frontButtonConfirm && suppressedReleaseButtons) continue;
+    if (gpio.isPressed(key) || gpio.wasReleased(key)) {
       suppressedNavigation |= 1u << key;
     }
   }

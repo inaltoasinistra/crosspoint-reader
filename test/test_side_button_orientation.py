@@ -151,6 +151,17 @@ int main() {
   input.updateSuppressedNavigation();
   gpio.pressed = HalGPIO::BTN_DOWN;
   assert(input.wasPressed(Button::PageForward));
+  // Unlocking with Power cannot pass a held Confirm through to the current screen.
+  input.suppressedReleaseButtons = 0;
+  gpio.pressed = HalGPIO::BTN_CONFIRM;
+  input.suppressHeldNavigation();
+  assert(!input.mapButton(Button::Confirm, &HalGPIO::isPressed));
+  gpio.pressed = -1;
+  gpio.released = HalGPIO::BTN_CONFIRM;
+  input.updateSuppressedNavigation();
+  assert(!input.wasReleased(Button::Confirm));
+  gpio.released = -1;
+  input.updateSuppressedNavigation();
   gpio.pressed = -1;
   int checks = 0;
   // Columns: portrait, landscape CW, upside-down portrait, landscape CCW.

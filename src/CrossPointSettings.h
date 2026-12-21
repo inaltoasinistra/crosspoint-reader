@@ -179,6 +179,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     PWR_SYNC = 8,
     PWR_READER_MENU = 9,
     PWR_FRONTLIGHT = 10,
+    PWR_CONTROLS_LOCK = 11,
     SHORT_PWRBTN_COUNT
   };
 
@@ -465,6 +466,11 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // button is also Confirm.
   static bool hasPowerDoubleClick() {
     return BoardConfig::ACTIVE.inputStyle != BoardConfig::InputStyle::DigitalConfirmPowerHold;
+  }
+  static bool supportsPowerLock() {
+    // On shared keys a short press must remain available for Confirm.
+    return !BoardConfig::hasTouch() && BoardConfig::ACTIVE.input.power >= 0 &&
+           BoardConfig::ACTIVE.inputStyle != BoardConfig::InputStyle::DigitalConfirmPowerHold;
   }
   // Frontlight toggle where it shipped enabled; off elsewhere, so a single
   // click has no double-click wait unless the user picks an action.
