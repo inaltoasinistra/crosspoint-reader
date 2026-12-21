@@ -148,6 +148,44 @@ class TestScreenshot(unittest.TestCase):
 
 
 class TestWaiting(unittest.TestCase):
+    @staticmethod
+    def _busy_reader(ready: float, reply: bytes) -> tuple[Device, FakeTransport]:
+        clock = FakeClock()
+
+        class BusyReader(FakeTransport):
+            def readline(self) -> bytes:
+                if clock.now < ready:
+                    return b""
+                return super().readline()
+
+        transport = BusyReader(lambda _: reply)
+        return Device(transport, None, clock, lambda _: None), transport
+
+    def test_slow_info(self) -> None:
+        """The X3 can spend 13 seconds scanning the card before answering a queued read."""
+        reply = (b"INFO w=792 h=528 orientation=0 heap=1 minheap=1 maxalloc=1 inject=1 "
+                 b"activity=About board=xteink_x3\nOK INFO\n")
+        device, transport = self._busy_reader(13, reply)
+        self.assertEqual(device.info().activity, "About")
+        self.assertEqual(transport.sent, ["CMD:INFO"])
+
+    def test_slow_screen(self) -> None:
+        parser = device_ctl.build_parser()
+        for ready, args in [(13, ["wait-stable"]), (25, ["wait-stable", "--timeout", "30"])]:
+            device, transport = self._busy_reader(ready, b"SCREENHASH cc\nOK SCREENHASH\n")
+            result = device_ctl.execute(device, parser, parser.parse_args(args))
+            self.assertEqual(result, "cc")
+            self.assertEqual(transport.sent, ["CMD:SCREENHASH"] * 3)
+
+    def test_shared_deadline(self) -> None:
+        """A stalled second hash gets only the time left after the first sample."""
+        clock = FakeClock()
+        replies = [b"SCREENHASH aa\nOK SCREENHASH\n", b""]
+        device = Device(FakeTransport(lambda _: replies.pop(0)), None, clock, lambda _: None)
+        with self.assertRaises(DeviceError):
+            device.wait_stable(0.5)
+        self.assertAlmostEqual(clock.now, 0.5, delta=0.05)
+
     def test_wait_stable_returns_settled_hash(self) -> None:
         """The frame counts as settled once the same hash repeats."""
         hashes = ["aa", "bb", "cc", "cc", "cc"]

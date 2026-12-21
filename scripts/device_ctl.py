@@ -47,6 +47,8 @@ import screenshot_codec  # noqa: E402  (sibling module, path set above)
 
 BUTTONS = ("back", "confirm", "left", "right", "up", "down", "power")
 COMMAND_TIMEOUT_S = 5.0
+# About scans the card synchronously. A 30 GB card can block serial polling for 13 seconds.
+READ_TIMEOUT_S = 20.0
 # A full raw X3 frame is ~52 KB; leave room for a slow host or a busy device.
 SCREENSHOT_TIMEOUT_S = 20.0
 DEFAULT_PRESS_MS = 150
@@ -152,9 +154,12 @@ class Device:
             else:
                 self._echo(line)
 
-    def command(self, name: str, args: str = "", keep: str | None = None) -> str | None:
+    def command(self, name: str, args: str = "", keep: str | None = None, deadline: float | None = None) -> str | None:
+        if deadline is None:
+            timeout = READ_TIMEOUT_S if name in ("INFO", "SCREENHASH") else COMMAND_TIMEOUT_S
+            deadline = self.clock() + timeout
         self._send(name, args)
-        return self._await_reply(name, self.clock() + COMMAND_TIMEOUT_S, keep)
+        return self._await_reply(name, deadline, keep)
 
     def info(self) -> Info:
         return parse_info(self.command("INFO", keep="INFO "))
@@ -165,8 +170,8 @@ class Device:
         args = f"{setting.replace('-', '_')} {value}" if setting is not None else ""
         return self.command("DEV", args, keep="DEV ")
 
-    def screen_hash(self) -> str:
-        return self.command("SCREENHASH", keep="SCREENHASH ").split()[1]
+    def screen_hash(self, deadline: float | None = None) -> str:
+        return self.command("SCREENHASH", keep="SCREENHASH ", deadline=deadline).split()[1]
 
     def press(self, button: str, ms: int = DEFAULT_PRESS_MS) -> None:
         ms = max(MIN_PRESS_MS, min(ms, MAX_PRESS_MS))
@@ -185,12 +190,12 @@ class Device:
         deadline = self.clock() + timeout
         last, same = None, 0
         while self.clock() < deadline:
-            current = self.screen_hash()
+            current = self.screen_hash(deadline)
             same = same + 1 if current == last else 0
             if same >= repeats:
                 return current
             last = current
-            self.sleep(interval)
+            self.sleep(min(interval, max(0.0, deadline - self.clock())))
         raise DeviceError(f"screen still changing after {timeout:.1f}s")
 
     def wait_for(self, pattern: str, timeout: float) -> str:
@@ -314,7 +319,8 @@ def build_parser() -> argparse.ArgumentParser:
         action.add_argument("button", choices=BUTTONS + (("all",) if name == "release" else ()))
     sub.add_parser("hash", help="CRC32 of the current frame")
     stable = sub.add_parser("wait-stable", help="wait until the frame stops changing")
-    stable.add_argument("--timeout", type=float, default=10.0)
+    stable.add_argument("--timeout", type=float, default=READ_TIMEOUT_S,
+                        help="total seconds for all screen samples (default: %(default)s)")
     shot = sub.add_parser("screenshot", help="save the screen as PNG, rotated as the user sees it")
     shot.add_argument("path")
     shot.add_argument("--crop", type=parse_crop, help="logical x,y,width,height (grown to byte boundaries)")
