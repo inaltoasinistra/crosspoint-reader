@@ -45,9 +45,13 @@ release flashes, and has no Settings GUI entry. Release builds compile all seria
 Screenshot commands work even with button injection off. Connect only to a trusted computer, and review captures
 for private book content before sharing or committing them.
 
-The serial commands are `CMD:DEV` and `CMD:DEV serial_control on|off`. Screenshots use
-`CMD:SCREENSHOT [rect=x,y,w,h]` and always transfer RLE data; the monitor and `device_ctl.py` save PNGs.
+Use `CMD:DEV` to read the setting and `CMD:DEV serial_control on|off` to change it.
+In `default`, the same setting gates upstream `KEY`, `TAP`, `LIGHT` and `WIFI` commands.
+Only enable it on a trusted host: `WIFI` can connect the reader to a network and start its web server.
+In `default`, `CMD:SCREENSHOT [rect=x,y,w,h]` transfers RLE data; the monitor and `device_ctl.py` save PNGs.
 Use `device_ctl.py screenshot screen.png --native` to keep native panel orientation.
+Other development profiles with upstream serial hooks, including `x4pro`, use raw screenshots and accept
+upstream commands without the `default` profile's serial-control setting.
 
 ## Useful bug report contents
 

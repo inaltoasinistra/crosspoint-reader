@@ -394,6 +394,20 @@ bool hostLeft() {
   return left;
 }
 
+static const char* routeCommand(char* command, const GfxRenderer& renderer) {
+  // Keep upstream arguments intact, including spaces in Wi-Fi credentials.
+  if (strncmp(command, "KEY ", 4) == 0 || strncmp(command, "WIFI:", 5) == 0 || strcmp(command, "LIGHT") == 0 ||
+      strncmp(command, "LIGHT ", 6) == 0 || strcmp(command, "TAP") == 0 || strncmp(command, "TAP ", 4) == 0) {
+    if (serialControlEnabled()) return command;
+    sendLine("ERR DEV disabled\n");
+    return nullptr;
+  }
+  dispatch(command, renderer);
+  // A transfer can outlast the host-presence grace period.
+  trackHost();
+  return nullptr;
+}
+
 const char* poll(const GfxRenderer& renderer) {
   trackHost();
   while (logSerial.available() > 0) {
@@ -416,16 +430,7 @@ const char* poll(const GfxRenderer& renderer) {
     lineOverflowed = false;
     if (isCommand) {
       // One command per loop iteration keeps input and rendering responsive.
-      char* command = lineBuffer + COMMAND_PREFIX_LENGTH;
-      // Hand off intact arguments before dispatch tokenizes the line in place.
-      if (strncmp(command, "KEY ", 4) == 0 || strncmp(command, "WIFI:", 5) == 0 || strncmp(command, "LIGHT", 5) == 0 ||
-          strncmp(command, "TAP", 3) == 0) {
-        return command;
-      }
-      dispatch(command, renderer);
-      // A transfer can outlast the host-presence grace period.
-      trackHost();
-      return nullptr;
+      return routeCommand(lineBuffer + COMMAND_PREFIX_LENGTH, renderer);
     }
   }
   return nullptr;

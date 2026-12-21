@@ -36,8 +36,13 @@ bool PersistableStoreBase::readDocFromFile(const char* path, JsonDocument& doc) 
 
 #ifdef SERIAL_TEST_HOOKS
 TEST(SerialCommands, RoutesUpstreamCommandsWithoutConsumingTheNextLine) {
+  auto& enabled = DevSettings::getInstance().serialControl;
+  const bool previous = enabled;
   for (const char* cmd : {"KEY NEXT", "TAP 0.1 0.5", "LIGHT 40",
                           "WIFI:test:long-test-passphrase-with-more-than-64-characters-in-the-command"}) {
+    enabled = false;
+    EXPECT_EQ(command(cmd), "ERR DEV disabled\n");
+    enabled = true;
     logSerial.input = std::string("CMD:") + cmd + "\nCMD:INFO\n";
     logSerial.output.clear();
     EXPECT_STREQ(SerialCommands::poll(GfxRenderer{}), cmd);
@@ -45,6 +50,7 @@ TEST(SerialCommands, RoutesUpstreamCommandsWithoutConsumingTheNextLine) {
     EXPECT_EQ(SerialCommands::poll(GfxRenderer{}), nullptr);
     EXPECT_NE(logSerial.output.find("OK INFO"), std::string::npos);
   }
+  enabled = previous;
 }
 
 TEST(SerialCommands, PersistentControlAndSleep) {
