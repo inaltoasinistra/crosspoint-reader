@@ -51,8 +51,10 @@ class MappedInputManager {
   // current action remains available for immediate Home cancellation.
   void update(bool deferHomeButtonAction = false) const;
   void setInputBlocked(const bool blocked) { inputBlocked = blocked; }
+  void suppressHeldNavigation();
   bool powerSleepClick() const { return powerSleepFrame; }
   bool wasPowerSingleClick() const {
+    if (inputBlocked) return false;
     return powerSingleClickFrame || (wasReleased(Button::Power) && wasShortPowerReleased());
   }
   void resetPowerButtonInput() const {
@@ -183,6 +185,7 @@ class MappedInputManager {
 #endif
   void rememberTouchHeldTime() const;
   void updateConfirmHold() const;
+  void updateSuppressedNavigation() const;
   void suppressNextRelease(Button button) const;
 
   mutable RemoteButtonInput remoteInput;
@@ -195,6 +198,7 @@ class MappedInputManager {
   mutable HomeButtonAction homeAction = HomeButtonAction::Ignore;
   mutable HomeButtonAction deferredHomeAction = HomeButtonAction::Ignore;
   bool inputBlocked = false;
+  mutable uint8_t suppressedNavigation = 0;
   mutable uint8_t heldConfirmButton = UINT8_MAX;
   mutable bool touchHeldOverrideValid = false;
   mutable uint32_t confirmPressedAt = 0;

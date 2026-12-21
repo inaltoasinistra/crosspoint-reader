@@ -14,6 +14,7 @@ power_actions = "enum SHORT_PWRBTN {" + settings_header.split(
 methods = []
 for signature, following in (
     ("void MappedInputManager::update(", "bool MappedInputManager::isNavDirectionSwapped("),
+    ("void MappedInputManager::updateSuppressedNavigation(", "bool MappedInputManager::mapButton("),
     ("bool MappedInputManager::wasHomeGesture(", "bool MappedInputManager::wasLightPanelGesture("),
     ("bool MappedInputManager::injectRemoteClick(", "bool MappedInputManager::wasLongPressed("),
     ("bool MappedInputManager::isPressed(", "MappedInputManager::Labels MappedInputManager::mapLabels("),
@@ -353,6 +354,10 @@ void checkPowerClicks() {
   assert(!pickerConfirms(input));
   frame(6521, false, false, false, 20);
   assert(input.wasPowerSingleClick() && pickerConfirms(input));
+  // With a double-click binding the SDK release is already gone when the single click arrives.
+  input.setInputBlocked(true);
+  assert(!input.wasPowerSingleClick() && !pickerConfirms(input));
+  input.setInputBlocked(false);
   assert(input.homeButtonAction() == HomeButtonAction::Ignore);
   frame(6522, false, false, false, 20);
   assert(!input.wasPowerSingleClick());
@@ -457,7 +462,44 @@ void checkSleepDispatch(MappedInputManager& input, HalGPIO& gpio) {
   assert(!slept);  // Short click still waits for X4 Pro's double-click window.
 }
 """
-harness = harness.replace("void checkRemoteButtons() {", dispatch_harness + "void checkRemoteButtons() {")
+wifi = (ROOT / "src/activities/network/WifiSelectionActivity.cpp").read_text()
+prompt_start = wifi.index("bool WifiSelectionActivity::updatePromptConfirm()")
+prompt = wifi[prompt_start:wifi.index("void WifiSelectionActivity::loop()")]
+prompt_harness = r"""
+enum class WifiSelectionState { CONNECTING, SAVE_PROMPT, FORGET_PROMPT };
+struct WifiSelectionActivity {
+  MappedInputManager& mappedInput;
+  WifiSelectionState state = WifiSelectionState::CONNECTING;
+  bool promptConfirmHeld = false;
+  bool updatePromptConfirm();
+};
+""" + prompt + r"""
+void checkPrompt() {
+  HalGPIO gpio;
+  GfxRenderer renderer;
+  MappedInputManager input(gpio, renderer);
+  WifiSelectionActivity wifi{input};
+  gpio.button = HalGPIO::BTN_CONFIRM;
+  for (auto state : {WifiSelectionState::SAVE_PROMPT, WifiSelectionState::FORGET_PROMPT}) {
+    wifi.state = WifiSelectionState::CONNECTING;
+    gpio.pressed = gpio.held = true;
+    assert(!wifi.updatePromptConfirm());
+    wifi.state = state;
+    gpio.pressed = false;
+    assert(!wifi.updatePromptConfirm());
+    gpio.held = false;
+    gpio.released = true;
+    assert(!wifi.updatePromptConfirm());
+    gpio.released = false;
+    gpio.pressed = gpio.held = true;
+    assert(!wifi.updatePromptConfirm());
+    gpio.pressed = gpio.held = false;
+    gpio.released = true;
+    assert(wifi.updatePromptConfirm());
+    gpio.released = false;
+  }
+}
+"""
 harness = harness.replace("  using Button = MappedInputManager::Button;", r"""
   using Button = MappedInputManager::Button;
   SETTINGS.shortPwrBtn = CrossPointSettings::PWR_BOOKMARK;
@@ -503,6 +545,8 @@ harness = harness.replace("  using Button = MappedInputManager::Button;", r"""
   SETTINGS.shortPwrBtn = CrossPointSettings::IGNORE;
   SETTINGS.doublePwrBtn = doublePower;
 """)
+harness = harness.replace("void checkRemoteButtons() {", dispatch_harness + prompt_harness +
+                          "void checkRemoteButtons() {\n  checkPrompt();")
 with tempfile.TemporaryDirectory() as directory:
     directory = Path(directory)
     (directory / "HalGPIO.h").write_text(stub)
