@@ -17,8 +17,9 @@ def between(source: str, start: str, end: str) -> str:
 
 
 paths = between(MAIN, "struct ChordPoll", "}  // namespace")
+support = between((ROOT / "src/CrossPointSettings.h").read_text(), "static bool supportsPowerLock()", "\n  }")
 eligibility = between(MANAGER, "bool ActivityManager::acceptsControlsLock()", "void ActivityManager::onControlsLocked()")
-enabled = between((ROOT / "src/ControlsLock.h").read_text(), "inline bool controlsLockEnabled()", "\nEOF")
+enabled = between((ROOT / "src/ControlsLock.h").read_text(), "inline bool menuControlsLockEnabled()", "\nEOF")
 long_press = between(INPUT, "bool MappedInputManager::wasLongPressed(", "bool MappedInputManager::isPressed(")
 reader_lock = between(READER, "void EpubReaderActivity::onControlsLocked()", "void EpubReaderActivity::jumpToPercent(")
 boot_state = between(MAIN, "  controlsLocked =", "  RECENT_BOOKS.loadFromFile();")
@@ -37,20 +38,29 @@ stub = r"""
 #define LOG_DBG(...) ((void)0)
 uint32_t nowMs = 0;
 uint32_t millis() { return nowMs; }
+namespace BoardConfig {
+  bool touch = false;
+  bool hasTouch() { return touch; }
+  enum class InputStyle { Digital, DigitalConfirmPowerHold };
+  struct Profile {
+    InputStyle inputStyle = InputStyle::Digital;
+    struct { int power = 3; } input;
+  } ACTIVE;
+}
 struct CrossPointSettings {
+  enum { IGNORE, PWR_CONTROLS_LOCK };
+""" + support + r"""
+  }
   enum { LP_MENU_DISABLED, LP_MENU_CONTROLS_LOCK };
   enum { VIBRATION_OFF, VIBRATION_TOUCH_PAGE };
 };
 struct Settings {
+  int shortPwrBtn = CrossPointSettings::IGNORE;
   int longPressMenuFunction = CrossPointSettings::LP_MENU_CONTROLS_LOCK;
   uint8_t frontButtonConfirm = 8;
   int vibration = 0, hapticIntensity = 0;
   uint8_t tiltPageTurn = 1, orientation = 0;
 } SETTINGS;
-struct BoardConfig {
-  static inline bool touch = false;
-  static bool hasTouch() { return touch; }
-};
 struct HalGPIO {
   static constexpr uint8_t BTN_POWER = 1, BTN_DOWN = 2, BTN_UP = 4;
   uint8_t buttons = 0;
@@ -64,6 +74,13 @@ struct HalHaptics { static void longPress(bool, int) {} };
 struct MappedInputManager {
   enum class Button { Confirm, Down, ScreenDown };
   bool blocked = false;
+  bool powerClick = false;
+  bool wasPowerSingleClick() const { return !blocked && powerClick; }
+  bool takePowerSingleClick() {
+    if (!wasPowerSingleClick()) return false;
+    powerClick = false;
+    return true;
+  }
   mutable uint16_t longPressFiredButtons = 0, suppressedReleaseButtons = 0;
   mutable uint8_t heldConfirmButton = UINT8_MAX;
   mutable uint32_t confirmPressedAt = 0;
@@ -291,6 +308,46 @@ int main() {
   assert(!frame() && !controlsLocked);
   keyboardHold();
   assert(keyboardActions == 2);
+  gpio.confirm = false;
+  frame();
+  SETTINGS.shortPwrBtn = CrossPointSettings::PWR_CONTROLS_LOCK;
+  boot();
+  assert(controlsLocked);
+  gpio.confirm = true;
+  frame();
+  nowMs += 1100;
+  gpio.heldMs = 1100;
+  assert(!frame() && controlsLocked);
+  gpio.confirm = false;
+  screen.localHold = true;
+  mappedInputManager.powerClick = true;
+  assert(frame() && !controlsLocked && !mappedInputManager.wasPowerSingleClick());
+  mappedInputManager.powerClick = true;
+  assert(frame() && controlsLocked);
+  assert(!frame() && controlsLocked);
+  SETTINGS.longPressMenuFunction = CrossPointSettings::LP_MENU_CONTROLS_LOCK;
+  gpio.confirm = true;
+  frame();
+  nowMs += 1000;
+  assert(frame() && !controlsLocked);
+  gpio.confirm = false;
+  mappedInputManager.powerClick = true;
+  assert(frame() && controlsLocked);
+  SETTINGS.longPressMenuFunction = CrossPointSettings::LP_MENU_DISABLED;
+  assert(!frame() && controlsLocked);
+  SETTINGS.shortPwrBtn = CrossPointSettings::IGNORE;
+  assert(frame() && !controlsLocked);
+  SETTINGS.shortPwrBtn = CrossPointSettings::PWR_CONTROLS_LOCK;
+  BoardConfig::ACTIVE.inputStyle = BoardConfig::InputStyle::DigitalConfirmPowerHold;
+  boot();
+  assert(!controlsLocked);
+  BoardConfig::ACTIVE.inputStyle = BoardConfig::InputStyle::Digital;
+  BoardConfig::ACTIVE.input.power = -1;
+  boot();
+  assert(!controlsLocked);
+  BoardConfig::ACTIVE.input.power = 3;
+  boot(true);
+  assert(!controlsLocked);
   SETTINGS.longPressMenuFunction = CrossPointSettings::LP_MENU_CONTROLS_LOCK;
   BoardConfig::touch = true;
   boot();
