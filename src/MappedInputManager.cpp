@@ -20,9 +20,8 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
   updateSuppressedNavigation();
   const bool powerHeld = gpio.isPressed(HalGPIO::BTN_POWER);
   const bool powerReleased = gpio.wasReleased(HalGPIO::BTN_POWER);
-  // A blocked screenshot must not unlock on either release order. Keep long Power sleep available.
   const bool lockOnClick = SETTINGS.shortPwrBtn == CrossPointSettings::PWR_CONTROLS_LOCK;
-  if (lockOnClick && powerHeld && (inputBlocked ? gpio.isPressed(HalGPIO::BTN_DOWN) : isPressed(Button::Down))) {
+  if (lockOnClick && (powerHeld || powerReleased) && hasHeldNavigation()) {
     powerButtonInput.suppressShortClick();
   }
   const bool sharedConfirmRelease =

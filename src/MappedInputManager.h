@@ -194,6 +194,13 @@ class MappedInputManager {
   void rememberTouchHeldTime() const;
   void updateConfirmHold() const;
   void updateSuppressedNavigation() const;
+  bool hasHeldNavigation() const {
+    // A front key labelled Down and the side rocker are separate contacts, even when navigation is masked.
+    for (uint8_t key = HalGPIO::BTN_BACK; key <= HalGPIO::BTN_DOWN; ++key) {
+      if (gpio.isPressed(key)) return true;
+    }
+    return false;
+  }
   void suppressNextRelease(Button button) const;
 
   mutable RemoteButtonInput remoteInput;

@@ -32,7 +32,8 @@ stub = r"""
 struct HalGPIO {
   enum { BTN_BACK, BTN_CONFIRM, BTN_LEFT, BTN_RIGHT, BTN_UP, BTN_DOWN, BTN_POWER };
   bool pressed = false, released = false, held = false;
-  bool physicalPowerHeld = false, downHeld = false;
+  bool physicalPowerHeld = false;
+  int otherHeld = -1;
   uint8_t button = 0;
   unsigned long powerHeldMs = 20;
   void update() {}
@@ -40,7 +41,7 @@ struct HalGPIO {
   bool wasAnyReleased() const { return released; }
   bool wasPressed(uint8_t b) const { return b == button && pressed; }
   bool wasReleased(uint8_t b) const { return b == button && released; }
-  bool isPressed(uint8_t b) const { return (b == button && held) || (b == BTN_DOWN && downHeld); }
+  bool isPressed(uint8_t b) const { return (b == button && held) || b == otherHeld; }
   bool isPowerButtonPhysicallyPressed() const { return physicalPowerHeld; }
   bool hasTouch() const { return true; }
   unsigned long getHeldTime() const { return 900; }
@@ -331,16 +332,21 @@ void checkPowerClicks() {
     }
     assert(input.takePowerSingleClick());
     assert(!input.takePowerSingleClick() && !pickerConfirms(input));
-    for (bool powerFirst : {true, false}) {
-      gpio.downHeld = true;
-      frame(630, true, true, false, 0);
-      gpio.downHeld = powerFirst;
-      if (!powerFirst) frame(640, false, true, false, 10);
-      frame(650, false, false, true, 20);
-      assert(!input.takePowerSingleClick());
-      gpio.downHeld = false;
-      frame(1160, false, false, false, 0);
-      assert(!input.takePowerSingleClick());
+    // The front Down label and the lower side rocker are different physical contacts.
+    for (int key = HalGPIO::BTN_BACK; key <= HalGPIO::BTN_DOWN; ++key) {
+      for (bool powerFirst : {true, false}) {
+        gpio.otherHeld = key;
+        frame(630, true, true, false, 0);
+        if (!powerFirst) {
+          gpio.otherHeld = -1;
+          frame(640, false, true, false, 10);
+        }
+        frame(650, false, false, true, 20);
+        assert(!input.takePowerSingleClick());
+        gpio.otherHeld = -1;
+        frame(1160, false, false, false, 0);
+        assert(!input.takePowerSingleClick());
+      }
     }
     for (bool locked : {false, true}) {
       input.setInputBlocked(locked);
@@ -354,11 +360,11 @@ void checkPowerClicks() {
       frame(1760, false, false, false, 0);
       assert(!input.takePowerSingleClick());
     }
-    gpio.downHeld = true;
+    gpio.otherHeld = HalGPIO::BTN_DOWN;
     frame(1800, true, true, false, 0);
     frame(2300, false, true, false, 500);
     assert(input.powerSleepRequested());
-    gpio.downHeld = false;
+    gpio.otherHeld = -1;
     frame(2310, false, false, true, 510);
     assert(!input.takePowerSingleClick());
   }
