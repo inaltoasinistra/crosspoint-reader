@@ -695,7 +695,8 @@ On the **Xteink X3**, the gyroscope can be used to turn pages by tilting the dev
 
 On button-only devices, open **Settings → Controls** and set either or both of these actions to **Controls lock**:
 
-- **Power button → Short click**: Press and release Power briefly. This requires a separate Power key.
+- **Power button → Short click**: Press and release Power briefly on its own. This requires a separate Power key.
+  Holding any front or side button during the click prevents Power from toggling the lock.
   If you assign a double-click action, the reader waits half a second for a second click.
 - **Front buttons → Menu long press**: Hold Menu (Confirm) for one second. This follows your Confirm button mapping.
 
