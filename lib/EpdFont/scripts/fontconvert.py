@@ -323,11 +323,57 @@ for i_start, i_end in unvalidated_intervals:
 for face in font_stack:
     face.set_char_size(size << 6, size << 6, 150, 150)
 
+# At 8 pt the one-bit cutoff erases the sun's rays and leaves a narrow, letter-like top.
+# Keep these two small UI symbols on the pixel grid without changing the cutoff for text.
+SMALL_DAYGLYPH = {
+    ord("⊤"): (
+        "##############",
+        "##############",
+        "......##......",
+        "......##......",
+        "......##......",
+        "......##......",
+        "......##......",
+        "......##......",
+        "......##......",
+    ),
+    ord("☀"): (
+        ".....##.....",
+        ".#...##...#.",
+        "..#......#..",
+        "....####....",
+        "...######...",
+        "##.######.##",
+        "##.######.##",
+        "...######...",
+        "....####....",
+        "..#......#..",
+        ".#...##...#.",
+        ".....##.....",
+    ),
+}
+
+
+def small_dayglyph(code_point: int, offset: int) -> tuple[GlyphProps, bytes]:
+    rows = SMALL_DAYGLYPH[code_point]
+    width = len(rows[0])
+    bits = "".join(rows).replace("#", "1").replace(".", "0")
+    packed = bytes(int(chunk.ljust(8, "0"), 2) for chunk in chunks(bits, 8))
+    # One pixel of side bearing on each side; advance is in sixteenths of a pixel.
+    glyph = GlyphProps(width, len(rows), (width + 2) * 16, 1, len(rows), len(packed), offset, code_point)
+    return glyph, packed
+
+
 total_size = 0
 all_glyphs = []
 
 for i_start, i_end in intervals:
     for code_point in range(i_start, i_end + 1):
+        if args.name == "ubuntu_8_regular" and args.size == 8 and not is2Bit and code_point in SMALL_DAYGLYPH:
+            glyph, packed = small_dayglyph(code_point, total_size)
+            all_glyphs.append((glyph, packed))
+            total_size += len(packed)
+            continue
         face = load_glyph(code_point)
         if face is None:  # only an unmapped TAB gets here
             face = load_glyph(ord(' '))

@@ -9,6 +9,32 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def small_bitmap(symbol: str) -> list[str]:
+    header = (ROOT / "lib/EpdFont/builtinFonts/ubuntu_8_regular.h").read_text()
+    bitmap = header.split("ubuntu_8_regularBitmaps[", 1)[1].split("};", 1)[0]
+    data = bytes(int(value, 16) for value in re.findall(r"0x([0-9A-Fa-f]{2})", bitmap))
+    line = next(line for line in header.splitlines() if line.endswith(f"// U+{ord(symbol):04X}"))
+    width, height, _, _, _, length, offset = map(int, line.split("{")[1].split("}")[0].split(","))
+    bits = "".join(f"{byte:08b}" for byte in data[offset:offset + length])
+    return [bits[row * width:(row + 1) * width] for row in range(height)]
+
+
+def test_sun_rays() -> None:
+    """The one-bit sun must retain separated rays above, below and beside the disk."""
+    rows = small_bitmap("☀")
+    for lines in (rows, list(map("".join, zip(*rows)))):
+        middle = lines[len(lines) // 2]
+        assert re.fullmatch("0*1+0+1{4,}0+1+0*", middle)
+        assert any(len(re.findall("1+", line)) == 3 for line in lines[:3])
+
+
+def test_top_bar() -> None:
+    """Keep the mathematical top wider than its stem is tall."""
+    rows = small_bitmap("⊤")
+    assert max(row.count("1") for row in rows) > len(rows)
+    assert rows[-1].count("1") >= 2
+
+
 def test_date_cycle(tmp_path: Path) -> None:
     source = tmp_path / "dates.cpp"
     source.write_text("""
