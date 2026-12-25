@@ -214,7 +214,7 @@ Settings are grouped into **System**, **Display**, **Reader**, **Controls**, **L
 
 When the header or reader status bar shows the time, the two
 [Dayglyph](https://github.com/inaltoasinistra/dayglyph) symbols immediately before it represent the local date.
-For example, `◑▶14:13` means December 14, 2026 at 14:13 in the current date cycle.
+For example, `≈▶14:13` means December 14, 2026 at 14:13 in the current date cycle.
 **Settings → System → About → Dayglyph protocol** shows the fingerprint reported by `dayglyph hash`.
 
 #### 3.6.1 Display
