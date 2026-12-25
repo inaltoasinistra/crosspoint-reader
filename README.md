@@ -18,7 +18,7 @@ For example, **`v2.0.0-cl-dg-gc.1`** is based on CrossPoint `2.0.0` and includes
   The reader wakes locked while this setting is active. Bluetooth page turners still work.
   The X4 Pro has a touchscreen and does not offer this action.
 - **`dg` — [Dayglyph](https://github.com/inaltoasinistra/dayglyph).** Two symbols before the clock show the local
-  date in the header and reader status bar. For example, `≈▶14:13` means December 14, 2026 at 14:13 in the current
+  date in the header and reader status bar. For example, `+v14:13` means December 14, 2026 at 14:13 in the current
   date cycle. See [Clock and date](USER_GUIDE.md#36-settings).
 - **`gc` — [Generated Covers](USER_GUIDE.md#31-home-screen).** When a cover is missing or unreadable, Home draws
   one of 3,444 designs across ten patterns. The filename, including its extension, determines the design.

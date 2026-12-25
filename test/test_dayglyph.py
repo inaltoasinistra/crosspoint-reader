@@ -44,7 +44,7 @@ int main() {
   char token[Dayglyph::TOKEN_SIZE];
   Dayglyph::fingerprint(token);
   puts(token);
-  int remaining = 154 * 154;
+  int remaining = 165 * 165;
   for (int year = 1970; remaining; ++year) {
     const bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
     for (int day = 0; day < 365 + leap && remaining; ++day, --remaining) {
@@ -57,12 +57,12 @@ int main() {
     binary = tmp_path / "dates"
     subprocess.run(["c++", "-std=c++17", "-I", ROOT / "src/util", source, "-o", binary], check=True)
     fingerprint, cycle = subprocess.check_output([binary]).split(b"\n", 1)
-    assert fingerprint.decode() == "∠†"
+    assert fingerprint.decode() == "n⌗"
     # 2026-12-14 is day 20801 after 1970-01-01.
     from_epoch = cycle.decode()
-    assert from_epoch[20801 * 2 : 20802 * 2] == "≈▶"
-    # Concatenated Dayglyph c30c5f5 output, starting on 1970-01-01.
-    assert hashlib.sha256(cycle).hexdigest() == "4a1a6816928f5e1f726bc456564c8e5091fd6f105b1af010d06f8fe48750ca52"
+    assert from_epoch[20801 * 2 : 20802 * 2] == "+v"
+    # Concatenated Dayglyph f22c9e9 output, starting on 1970-01-01.
+    assert hashlib.sha256(cycle).hexdigest() == "dbf2df6725ca168ec4f21ae7ff9fbe941e16e4028c7b31c6d8ff20c9815dd044"
 
     fonts = ROOT / "lib/EpdFont/builtinFonts"
     for name, symbols in (("ubuntu_8_regular", set(from_epoch)), ("ubuntu_10_regular", set(fingerprint.decode()))):

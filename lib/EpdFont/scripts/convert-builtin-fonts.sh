@@ -74,7 +74,7 @@ for size in ${UI_FONT_SIZES[@]}; do
     symbol_intervals=()
     if [[ "$font_name" == "ubuntu_10_regular" ]]; then
       symbol_face=("$dayglyph_symbols")
-      symbol_intervals=(--additional-intervals 0x23CF,0x23CF)  # Eject is outside the default math range containing ∠.
+      symbol_intervals=(--additional-intervals 0x2317,0x2317)  # ⌗ in the protocol 7 fingerprint.
     fi
     python fontconvert.py $font_name $size $font_path $latin_fallback_path $hebrew_path $arabic_path $viet_path \
       "${symbol_face[@]}" --additional-intervals 0x05D0,0x05EA "${ARABIC_INTERVALS[@]}" \
