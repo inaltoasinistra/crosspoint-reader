@@ -55,8 +55,8 @@ def next_revision(common: Path, version: str) -> int:
                f"refs/remotes/my/{version}/")
     for ref in refs.splitlines():
         parts = ref.split(f"/{version}/", 1)[1].split("/")
-        if len(parts) >= 2 and parts[1].isdecimal():
-            used.add(int(parts[1]))
+        if len(parts) >= 2 and parts[0].isdecimal():
+            used.add(int(parts[0]))
     records = common / "rebase-stack" / version
     used.update(int(p.stem) for p in records.glob("*.toml") if p.stem.isdecimal())
     directory = common.parent.parent / "worktree" / common.parent.name
@@ -145,6 +145,11 @@ def plan(args: argparse.Namespace, manifest: TOMLDocument, main_checkout: Path) 
     run = dict(base_ref=args.base, base=commit(ROOT, args.base), workspace=str(workspace), status="candidate", steps=[])
     print(f"Base: {args.base} at {run['base']}")
     checked_out = worktrees()
+    prefix = f"{args.release}/{args.revision}"
+    # A branch at either parent blocks every layer. Tags live in a separate namespace.
+    if (git(ROOT, "branch", "--list", args.release, prefix)
+            or git(ROOT, "branch", "--remotes", "--list", f"my/{args.release}", f"my/{prefix}")):
+        raise ValueError(f"Existing branch blocks {prefix}/")
     for name in names:
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name):
             raise ValueError(f"Invalid layer name: {name}")
@@ -155,10 +160,9 @@ def plan(args: argparse.Namespace, manifest: TOMLDocument, main_checkout: Path) 
         require_ancestor(boundary, tip)
         if git(ROOT, "rev-list", "--merges", f"{boundary}..{tip}"):
             raise ValueError(f"{name}: review the merge history and choose a linear feature range")
-        prefix = f"{args.release}/{name}"
-        branch = f"{prefix}/{args.revision}"
+        branch = f"{prefix}/{name}"
         git(ROOT, "check-ref-format", "--branch", branch)
-        if git(ROOT, "branch", "--list", args.release, prefix, branch, branch + "/*"):
+        if git(ROOT, "branch", "--list", branch, branch + "/*"):
             raise ValueError(f"Existing local ref blocks {branch}")
         step = dict(name=name, branch=branch, source=source, source_tip=tip, old_parent=boundary)
         run["steps"].append(step)

@@ -16,14 +16,16 @@ worktree under `../worktree/PROJECT/` relative to the main checkout. All checkou
 
 ## One full stack
 
-Use the upstream version and a zero-based revision: `2.1.0/generated-covers/0`. A fresh full rebase on
+Use `VERSION/REVISION/FEATURE`, for example `2.1.0/0/generated-covers`. A fresh full rebase on
 the same upstream version advances all six branches together. Fixes within a candidate keep its revision.
-Start at `/0` on a new upstream version. Reserve numbers even for incomplete runs.
+Start at revision 0 on a new upstream version. Reserve numbers even for incomplete runs.
+Keep `VERSION/REVISION` free of branch refs so it can contain all six layers. Tags have a separate namespace.
 
 For historical evidence, read the original `daily.toml` files in place. The original `2.1.0` branches map
-to `/0`, `2.1.0-cl-dg-gc.2` to `/1` and `2.1.0-cl-dg-gc.3` to `/2`. Compare actual SHAs before using those
-records. The accepted sources are on `/0`. Before the next real run, reconcile the newer `/2` Controls Lock,
-Dayglyph and OPDS changes with the accepted tooling and README. Verify the ranges and obtain explicit approval
+to `2.1.0/0/`, `2.1.0-cl-dg-gc.2` to `2.1.0/1/` and `2.1.0-cl-dg-gc.3` to `2.1.0/2/`. Compare actual SHAs
+before using those records. The accepted sources are on revision 0. Before the next real run, reconcile
+the newer revision 2 Controls Lock, Dayglyph and OPDS changes with the accepted tooling and README.
+Verify the ranges and obtain explicit approval
 for source changes. Block publication if a required fix is missing.
 
 ## Block releases on failed checks
@@ -111,7 +113,7 @@ serial check over repeating instructions. Omit routine Git conflicts, raw logs, 
 
    This records the actual artifact hash and the current branch tips. It attests to tests already performed.
 5. Ask whether this run should become the source for **future rebases**.
-   Only after explicit acceptance, check out the candidate tooling branch (`2.1.0/rebases/3` here)
+   Only after explicit acceptance, check out the candidate tooling branch (`2.1.0/3/rebases` here)
    and run `rebases/rebase_stack.py accept 2.1.0 --revision 3` there. It updates each layer's
    `source` and `old_parent` together. Review the manifest and local record. Commit the promoted manifest only
    on the tooling branch with explicit approval. Use that checkout to plan the next release. The tested firmware
@@ -122,10 +124,8 @@ serial check over repeating instructions. Omit routine Git conflicts, raw logs, 
 Push only on explicit human instruction. Include the versioned tooling branch and each requested intermediate
 branch. Verify the destination before publishing and keep unrelated branches, tags and deletions out of the push.
 
-The original unsuffixed refs block nested revisions on the fork. Remote migration requires separate approval
-for both pushes and deletions. Preserve and verify old tips under temporary names, delete conflicting refs
-with explicit leases, then push and verify the numbered branches before removing backups. Prune obsolete
-remote-tracking refs before fetching nested names in other clones.
+The original `VERSION/FEATURE` branches can coexist with `VERSION/REVISION/FEATURE`. Verify the new
+branches before any separately authorized cleanup of old remote refs.
 
 - Fetch `my` and compare the affected local and remote tips. Push only the requested branches by name.
 - For a new branch or a fast-forward, use `git push --set-upstream my "$branch:refs/heads/$branch"`.

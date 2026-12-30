@@ -83,23 +83,36 @@ class TestRebaseStack(unittest.TestCase):
         return tomlkit.parse((self.repo / ".git/rebase-stack/2.0.0" / (revision + ".toml")).read_text()).unwrap()
 
     def test_revision_preflight(self) -> None:
-        self.assertIn("2.0.0/clock/0", self.tool("plan", "2.0.0"))
-        self.git("branch", "2.0.0/clock/0")
+        self.assertIn("2.0.0/0/clock", self.tool("plan", "2.0.0"))
+        self.git("branch", "2.0.0/0/clock")
         self.tool("start", "2.0.0", "--revision", "0", success=False)
-        self.git("update-ref", "refs/remotes/my/2.0.0/lock/1", self.base)
+        self.git("update-ref", "refs/remotes/my/2.0.0/1/lock", self.base)
         self.assertIn("Revision: 2", self.tool("plan", "2.0.0"))
         records = self.repo / ".git/rebase-stack/2.0.0"
         records.mkdir(parents=True)
         (records / "2.toml").touch()
         self.assertIn("Revision: 3", self.tool("plan", "2.0.0"))
         (self.repo.parent / "worktree/firmware/stack-2.0.0-3").mkdir(parents=True)
-        self.assertIn("2.0.0/clock/4", self.tool("plan", "2.0.0"))
+        self.assertIn("2.0.0/4/clock", self.tool("plan", "2.0.0"))
         self.tool("start", "2.0.0", "--revision", "5", success=False)
-        self.assertFalse(self.git("branch", "--list", "2.0.0/rebases/*"))
+        self.assertFalse(self.git("branch", "--list", "2.0.0/*/rebases"))
 
     def test_reject_prefix(self) -> None:
-        self.git("branch", "2.0.0/clock")
-        self.assertIn("2.0.0/clock", self.tool("start", "2.0.0", success=False))
+        self.git("branch", "2.0.0/0")
+        self.assertIn("2.0.0/0", self.tool("start", "2.0.0", success=False))
+        self.assertFalse((self.repo / ".git/rebase-stack").exists())
+
+    def test_tag_and_old_branches_coexist(self) -> None:
+        self.git("tag", "v2.0.0/0", self.base)
+        self.git("branch", "2.0.0/clock", self.base)
+        self.tool("start", "2.0.0", "--revision", "0")
+        self.assertEqual(self.git("rev-parse", "refs/tags/v2.0.0/0"), self.base)
+        self.assertEqual(self.git("rev-parse", "refs/heads/2.0.0/clock"), self.base)
+        self.assertEqual(self.git("show", "2.0.0/0/clock:clock"), "clock")
+
+    def test_remote_prefix(self) -> None:
+        self.git("update-ref", "refs/remotes/my/2.0.0/0", self.base)
+        self.assertIn("2.0.0/0", self.tool("start", "2.0.0", success=False))
         self.assertFalse((self.repo / ".git/rebase-stack").exists())
 
     def test_invalid_arguments(self) -> None:
@@ -119,7 +132,7 @@ class TestRebaseStack(unittest.TestCase):
         self.tool("start", "2.0.0")
         run = self.run_record()
         self.assertEqual(run["steps"][1]["old_parent"], self.git("rev-parse", "tools"))
-        self.assertEqual(self.git("diff", "--name-only", self.base, "2.0.0/rebases/0").splitlines(),
+        self.assertEqual(self.git("diff", "--name-only", self.base, "2.0.0/0/rebases").splitlines(),
                          ["rebases/manifest.toml", "rebases/rebase_stack.py"])
         self.assertEqual(self.git("status", "--porcelain"), "")
         self.metadata = Path(run["workspace"]) / "rebases"
@@ -146,7 +159,7 @@ class TestRebaseStack(unittest.TestCase):
         path.write_text(tomlkit.dumps(manifest))
         self.change("clock", "unselected revision", self.repo.parent / "source")
         self.tool("start", "2.0.0")
-        self.assertEqual(self.git("show", "2.0.0/clock/0:clock"), "clock")
+        self.assertEqual(self.git("show", "2.0.0/0/clock:clock"), "clock")
 
     def test_release_manifest(self) -> None:
         manifest = tomlkit.parse((ROOT / "manifest.toml").read_text())
@@ -170,8 +183,8 @@ class TestRebaseStack(unittest.TestCase):
                 self.assertEqual(steps[:3], ["rebases", "serial-harness", "fork-readme"])
                 self.assertEqual(steps[3:], ["lock", "clock"])
                 self.assertEqual([step["branch"] for step in run["steps"]],
-                                 [f"2.0.0/{name}/{revision}" for name in steps])
-                common = f"2.0.0/fork-readme/{revision}"
+                                 [f"2.0.0/{revision}/{name}" for name in steps])
+                common = f"2.0.0/{revision}/fork-readme"
                 self.assertEqual(self.git("ls-tree", "--name-only", common, "clock", "lock"), "")
                 self.assertEqual((workspace / "README.md").read_text(), "[Original](README.upstream.md)")
                 self.assertEqual((workspace / "README.upstream.md").read_text(), "new upstream instructions")
@@ -194,26 +207,26 @@ class TestRebaseStack(unittest.TestCase):
         self.tool("start", "2.0.0")
         run = self.run_record()
         workspace = Path(run["workspace"])
-        files = self.git("ls-tree", "--name-only", "2.0.0/clock/0").splitlines()
+        files = self.git("ls-tree", "--name-only", "2.0.0/0/clock").splitlines()
         self.assertEqual(files, ["README.md", "README.upstream.md", "base", "clock", "lock", "rebases", "serial"])
         self.tool("accept", "2.0.0", "--revision", "0", success=False)
         tip = self.change("clock", "fixed clock", workspace)
         self.tool("tested", "2.0.0", "--revision", "0", "--binary", str(workspace / "clock"),
                   "--board", "fixture", "--result", "fixture passed", "--tested-commit", tip)
         self.assertEqual(self.run_record()["status"], "tested")
-        self.assertIn("checkout of 2.0.0/rebases", self.tool("accept", "2.0.0", "--revision", "0", success=False))
-        self.git("switch", "2.0.0/rebases/0")
+        self.assertIn("checkout of 2.0.0/0/rebases", self.tool("accept", "2.0.0", "--revision", "0", success=False))
+        self.git("switch", "2.0.0/0/rebases")
         self.tool("accept", "2.0.0", "--revision", "0")
         self.assertEqual(self.run_record()["status"], "accepted")
         manifest = tomlkit.parse((self.metadata / "manifest.toml").read_text())
-        self.assertEqual(manifest["features"]["clock"]["source"], "2.0.0/clock/0")
-        self.assertEqual(manifest["features"]["clock"]["old_parent"], self.git("rev-parse", "2.0.0/lock/0"))
+        self.assertEqual(manifest["features"]["clock"]["source"], "2.0.0/0/clock")
+        self.assertEqual(manifest["features"]["clock"]["old_parent"], self.git("rev-parse", "2.0.0/0/lock"))
         self.assertNotIn("parent_branch", manifest["features"]["serial-harness"])
         self.git("commit", "-am", "promote")
         self.tool("start", "2.1.0", "--base", self.base)
-        files = self.git("ls-tree", "--name-only", "2.1.0/clock/0").splitlines()
+        files = self.git("ls-tree", "--name-only", "2.1.0/0/clock").splitlines()
         self.assertEqual(files, ["README.md", "README.upstream.md", "base", "clock", "lock", "rebases", "serial"])
-        self.assertEqual(self.git("show", "2.1.0/clock/0:clock"), "fixed clock")
+        self.assertEqual(self.git("show", "2.1.0/0/clock:clock"), "fixed clock")
 
     def test_interrupted_accept(self) -> None:
         """Only the exact promoted manifest may survive an interruption between the two saves."""
@@ -223,7 +236,7 @@ class TestRebaseStack(unittest.TestCase):
                   "--board", "fixture", "--result", "passed", "--tested-commit", run["steps"][-1]["tip"])
         record = self.repo / ".git/rebase-stack/2.0.0/0.toml"
         tested = record.read_bytes()
-        self.git("switch", "2.0.0/rebases/0")
+        self.git("switch", "2.0.0/0/rebases")
         self.tool("accept", "2.0.0", "--revision", "0")
         record.write_bytes(tested)
         path = self.metadata / "manifest.toml"
@@ -248,7 +261,7 @@ class TestRebaseStack(unittest.TestCase):
         note.write_text("not part of the firmware")
         self.tool("start", "2.0.0", success=False)
         self.tool("start", "2.0.0", "--allow-untracked")
-        files = self.git("ls-tree", "--name-only", "2.0.0/clock/0").splitlines()
+        files = self.git("ls-tree", "--name-only", "2.0.0/0/clock").splitlines()
         self.assertNotIn(note.name, files)
         self.assertTrue(note.exists())
 
@@ -268,7 +281,7 @@ class TestRebaseStack(unittest.TestCase):
         manifest["features"]["clock"]["old_parent"] = self.git("rev-parse", "clock")
         manifest_path.write_text(tomlkit.dumps(manifest))
         self.tool("start", "2.0.0")
-        self.assertEqual(self.git("rev-parse", "2.0.0/clock/0"), self.git("rev-parse", "2.0.0/lock/0"))
+        self.assertEqual(self.git("rev-parse", "2.0.0/0/clock"), self.git("rev-parse", "2.0.0/0/lock"))
 
     def test_resume_conflict(self) -> None:
         upstream = self.repo.parent / "upstream"
@@ -289,15 +302,15 @@ class TestRebaseStack(unittest.TestCase):
         run = self.run_record()
         self.assertEqual(run["status"], "assembled")
         self.assertEqual(run["decisions"][0]["decision"], "combine both")
-        self.assertEqual(self.git("show", "2.0.0/clock/0:clock"), "both")
+        self.assertEqual(self.git("show", "2.0.0/0/clock:clock"), "both")
         self.assertEqual(self.git("show", "clock:clock"), "clock")
 
     def test_reject_stale_tests(self) -> None:
         self.tool("start", "2.0.0")
         workspace = Path(self.run_record()["workspace"])
-        self.tool("tested", "2.0.0", "--revision", "0", "--tested-commit", self.git("rev-parse", "2.0.0/clock/0"),
+        self.tool("tested", "2.0.0", "--revision", "0", "--tested-commit", self.git("rev-parse", "2.0.0/0/clock"),
                   "--board", "fixture", "--binary", str(workspace / "clock"), "--result", "passed")
         self.change("clock", "changed after test", workspace)
-        self.git("switch", "2.0.0/rebases/0")
+        self.git("switch", "2.0.0/0/rebases")
         self.assertIn("Record passing device checks", self.tool("accept", "2.0.0", "--revision", "0", success=False))
         self.assertEqual(self.run_record()["status"], "tested")
