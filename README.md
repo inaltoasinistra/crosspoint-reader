@@ -5,8 +5,9 @@
 [Fork releases](https://github.com/inaltoasinistra/crosspoint-reader/releases) ·
 [User guide](USER_GUIDE.md)
 
-Every new release includes the full set of features this fork adds to
-[CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader). Choose the image for your reader.
+Each release includes all the features this fork adds to
+[CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader).
+Choose the firmware file for your reader model.
 
 ## Included features
 
@@ -24,23 +25,20 @@ Every new release includes the full set of features this fork adds to
 
 Serial testing controls are available only in development builds.
 
-### How to read the tags
-
-New tags use `v<upstream version>/<release number>`. For example, `v2.1.0/4` means the fourth release
-based on CrossPoint `2.1.0`. Each new upstream version starts at `/1`. Earlier releases retain their
-feature codes and count toward the release number. See the release notes for changes and device limitations.
-
 ## Installing and updating
+
+The release tag shows the upstream version and fork revision. For example, `2.1.0-2` is revision 2 of this fork
+based on CrossPoint `2.1.0`. After installation, **Settings → System → About** shows `2.1.0/2`.
 
 For an unlocked Xteink X3, X4 or X4 Pro, open the
 [web installer](https://inaltoasinistra.github.io/crosspoint-installer/) in Chrome or Edge on a computer.
-Choose your reader and release, connect a USB data cable and follow the prompts.
+Select your reader, keep the latest release selected, connect a USB data cable and follow the prompts.
 **Do not use it on a USB-locked reader.**
 Read the [USB lock warning](README.upstream.md#usb-locked-devices-xteink-unlocker) before installing.
 
 If you already run CrossPoint, you can install a build of this fork from the SD card:
 
-1. Open [this fork’s releases](https://github.com/inaltoasinistra/crosspoint-reader/releases) and choose a release.
+1. Open the [latest release](https://github.com/inaltoasinistra/crosspoint-reader/releases/latest).
 2. Download the file ending in **`-x3-x4.bin`** for an Xteink X3 or X4, or **`-x4pro.bin`** for an X4 Pro.
 3. Copy the file to the SD card. In **Settings → System → SD Card Firmware Update**, select the file and confirm.
 
