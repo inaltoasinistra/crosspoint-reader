@@ -5,38 +5,30 @@
 [Fork releases](https://github.com/inaltoasinistra/crosspoint-reader/releases) ·
 [User guide](USER_GUIDE.md)
 
-This fork adds optional features to [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader).
-Each release names **every feature it adds to the upstream version**, so you can choose a build by reading its tag.
+Every new release includes the full set of features this fork adds to
+[CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader). Choose the image for your reader.
 
-## Choosing a release
+## Included features
 
-For example, **`v2.0.0-cl-dg-gc.1`** is based on CrossPoint `2.0.0` and includes all three features below:
-
-- **`cl` — [Controls Lock](USER_GUIDE.md#363-controls).** On the X3 and X4, set **Settings → Controls →
+- **[Controls Lock](USER_GUIDE.md#363-controls).** On the X3 and X4, set **Settings → Controls →
   Front buttons → Menu long press** to **Controls lock**. Hold **Menu** for one second on Home or while reading
   to lock or unlock.
   The reader wakes locked while this setting is active. Bluetooth page turners still work.
   The X4 Pro has a touchscreen and does not offer this action.
-- **`dg` — [Dayglyph](https://github.com/inaltoasinistra/dayglyph).** Two symbols before the clock show the local
+- **[Dayglyph](https://github.com/inaltoasinistra/dayglyph).** Two symbols before the clock show the local
   date in the header and reader status bar. For example, `◑▶14:13` means December 14, 2026 at 14:13 in the current
   date cycle. See [Clock and date](USER_GUIDE.md#36-settings).
-- **`gc` — [Generated Covers](USER_GUIDE.md#31-home-screen).** When a cover is missing or unreadable, Home draws
+- **[Generated Covers](USER_GUIDE.md#31-home-screen).** When a cover is missing or unreadable, Home draws
   one of 3,444 designs across ten patterns. The filename, including its extension, determines the design.
   Moving a book keeps its cover; renaming it may change it. The reader saves no generated image or assignment.
 
-**Development only:** `st` identifies builds with serial testing controls. Production releases exclude these controls.
+Serial testing controls are available only in development builds.
 
 ### How to read the tags
 
-Feature codes use two or three lowercase letters in alphabetical order. Each code keeps its meaning permanently.
-The final number counts revisions of the same upstream version and feature set.
-
-- `v2.0.0-cl-dg-gc.2` updates the example build and keeps all three features.
-- `v2.0.0-dg-gc.1` omits Controls Lock, so the revision starts again at `.1`.
-- `v2.1.0-cl-dg-gc.1` moves the same three features to a new upstream version.
-
-Every release description lists the full feature set, device limitations and changes since the previous revision.
-If upstream adopts a feature, builds based on that upstream version drop its code and explain why in the release notes.
+New tags use `v<upstream version>/<release number>`. For example, `v2.1.0/4` means the fourth release
+based on CrossPoint `2.1.0`. Each new upstream version starts at `/1`. Earlier releases retain their
+feature codes and count toward the release number. See the release notes for changes and device limitations.
 
 ## Installing and updating
 
@@ -48,7 +40,7 @@ Read the [USB lock warning](README.upstream.md#usb-locked-devices-xteink-unlocke
 
 If you already run CrossPoint, you can install a build of this fork from the SD card:
 
-1. Open [this fork’s releases](https://github.com/inaltoasinistra/crosspoint-reader/releases) and choose a feature set.
+1. Open [this fork’s releases](https://github.com/inaltoasinistra/crosspoint-reader/releases) and choose a release.
 2. Download the file ending in **`-x3-x4.bin`** for an Xteink X3 or X4, or **`-x4pro.bin`** for an X4 Pro.
 3. Copy the file to the SD card. In **Settings → System → SD Card Firmware Update**, select the file and confirm.
 
