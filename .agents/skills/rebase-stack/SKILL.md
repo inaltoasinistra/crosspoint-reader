@@ -141,14 +141,18 @@ Before preparing a new stack, compare the last stable tag with `my/master`. Carr
 changes into their owning layers (`rebases` for this skill and `fork-readme` for the installer link).
 Check for unexpected changes before moving `master`. Include that update in the explicit push authorization.
 
-Count published releases per upstream version from 1, including historical feature-coded tags. Use
-`vVERSION/NUMBER` for new tags, e.g. `v2.1.0/4`. A candidate revision does not determine the release number.
-Keep slashes out of asset names. Before the first such release, verify that the separate installer accepts
-both tag formats, resolves the new filenames and checks both images. Block publication until it does.
+Before publishing, run `gh workflow list --all -R inaltoasinistra/crosspoint-reader --json path,state`.
+Require `.github/workflows/release.yml` (Compile Release) to be `disabled_manually` on the fork.
+Stop if its state cannot be verified or an upstream change introduces another automatic firmware publisher.
+The inherited workflow expects an upstream tag and can overwrite tested binaries. Leave other CI jobs enabled.
+
+Use the tested branch revision in `VERSION-REVISION` tags, e.g. `2.1.0-2` for `2.1.0/2/generated-covers`.
+The hyphen avoids a ref conflict with the upstream `2.1.0` tag. Verify the installer accepts both images
+and their embedded About version (`2.1.0/2` here). If the tag already exists, stop and prepare a new revision.
 
 1. Link [the USB installer](https://inaltoasinistra.github.io/crosspoint-installer/) in the README and every
    release description. Keep the upstream README link first. Include the SD card procedure and USB lock warning.
-   Publish `crosspoint-VERSION-rNUMBER-x3-x4.bin`, `crosspoint-VERSION-rNUMBER-x4pro.bin` and `SHA256SUMS`.
+   Publish `crosspoint-VERSION-rREVISION-x3-x4.bin`, `crosspoint-VERSION-rREVISION-x4pro.bin` and `SHA256SUMS`.
    Include all features, board limitations and changes since the previous release in the description.
    Use `sha256sum` on the two basenames. The installer checks these against GitHub's asset digests.
 2. Record the current remote `master` SHA before publishing. After the release checks above, verify that GitHub
