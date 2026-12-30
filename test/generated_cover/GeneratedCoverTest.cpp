@@ -1,3 +1,4 @@
+#include <OpdsEntry.h>
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -5,6 +6,44 @@
 
 // Exercise the private selection rule without exposing pattern IDs to UI callers.
 #include "src/components/GeneratedCover.cpp"
+#include "src/components/OpdsCover.h"
+
+TEST(GeneratedCover, OpdsPreviewMatchesSavedFilename) {
+  OpdsEntry book;
+  book.author = "J. Doe";
+  book.title = "My:Book";
+  book.href = "https://example.org/My%20File.EPUB?token=x";
+  book.id = "urn:book:42";
+  const auto check = [&](OpdsFilenameFormat format, const char* path) {
+    GfxRenderer preview, saved;
+    const Rect slot{0, 0, 72, 108};
+    GeneratedCover::drawSeed(preview, slot, opdsCoverSeed(book, format));
+    GeneratedCover::draw(saved, slot, path);
+    EXPECT_EQ(preview.commands, saved.commands);
+  };
+  check(OpdsFilenameFormat::AuthorTitle, "/Books/J. Doe - My_Book.epub");
+  check(OpdsFilenameFormat::TitleAuthor, "/Books/My_Book - J. Doe.epub");
+  check(OpdsFilenameFormat::TitleOnly, "/Books/My_Book.epub");
+  check(OpdsFilenameFormat::ServerFilename, "/Books/My File.epub");
+  book.lcpLicense = true;
+  check(OpdsFilenameFormat::ServerFilename, "/Books/J. Doe - My_Book.epub");
+}
+
+TEST(GeneratedCover, OpdsUsesFullIdentifierThenAcquisitionUrl) {
+  OpdsEntry book;
+  book.href = "https://example.org/42/download";
+  book.id = "https://example.org/42/edition";
+  const auto seed = [&] { return opdsCoverSeed(book, OpdsFilenameFormat::ServerFilename); };
+  EXPECT_EQ(seed(), GeneratedCover::seedForKey(book.id));
+  const auto first = seed();
+  book.id = "https://example.org/43/edition";
+  EXPECT_NE(first, seed());
+  book.id.clear();
+  EXPECT_EQ(seed(), GeneratedCover::seedForKey(book.href));
+  const auto second = seed();
+  book.href = "https://example.org/43/download";
+  EXPECT_NE(second, seed());
+}
 
 TEST(GeneratedCover, StableFilenameMapping) {
   const int volumes[] = {49, 3, 62, 5, 14, 38, 23, 9, 15, 35};

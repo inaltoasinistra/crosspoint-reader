@@ -8,14 +8,18 @@
 
 #include "themes/BaseTheme.h"
 
+uint32_t GeneratedCover::seedForKey(std::string_view key) {
+  uint32_t hash = 2166136261u;
+  for (unsigned char byte : key) hash = (hash ^ byte) * 16777619u;
+  return hash;
+}
+
 namespace {
 // FNV-1a over the exact UTF-8 filename, including case and extension. Moving a book keeps its cover;
 // identical filenames share one. Recompute it on each draw so no per-book seed or bitmap needs saving.
 uint32_t filenameHash(std::string_view path) {
   path.remove_prefix(path.find_last_of('/') + 1);
-  uint32_t hash = 2166136261u;
-  for (unsigned char byte : path) hash = (hash ^ byte) * 16777619u;
-  return hash;
+  return GeneratedCover::seedForKey(path);
 }
 
 enum class Pattern : uint8_t {
@@ -398,7 +402,10 @@ class Cover {
 }  // namespace
 
 void GeneratedCover::draw(const GfxRenderer& renderer, Rect slot, std::string_view bookPath) {
+  drawSeed(renderer, slot, filenameHash(bookPath));
+}
+
+void GeneratedCover::drawSeed(const GfxRenderer& renderer, Rect slot, uint32_t seed) {
   if (slot.width <= 0 || slot.height <= 0) return;
-  const auto seed = filenameHash(bookPath);
   Cover(renderer, slot, seed).paint(slot, selectPattern(seed));
 }

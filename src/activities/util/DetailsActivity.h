@@ -2,7 +2,9 @@
 
 #include <Epub/Page.h>
 
+#include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -16,9 +18,8 @@ struct DetailsSpec {
   std::string author;    // hero line under the title
   std::string source;    // hero line under the author (e.g. repository)
   std::string metadata;  // short facts (version, status, ...)
-  // Portrait cover slot: draws the image at coverPath, or the home screen's
-  // placeholder when empty. The caller owns (and deletes) the file.
-  bool showCover = false;
+  // A seed reserves the cover slot even when the caller's image is missing or unreadable.
+  std::optional<uint32_t> coverSeed;
   std::string coverPath;
   // Availability block under the hero; each line is optional.
   std::string status, copies, holds;
@@ -48,6 +49,7 @@ class DetailsActivity final : public Activity, private UiAppHost {
   static bool paintDescription(freeink::ui::DrawTarget& target, freeink::ui::Rect rect,
                                const freeink::ui::PublicationPageProps& props, void* user);
   void buildScreen(UiScreen& screen);
+  void drawCover();
   bool needsLayout() const;
   void layoutDescription();
   void confirm();
