@@ -1,42 +1,28 @@
 [build]
 required_first = ["rebases", "serial-harness", "fork-readme"]
+features = ["controls-lock-2", "dayglyph-clock", "generated-covers"]
 
 [features.rebases]
-source = "2.1.0/rebases"
+source = "2.1.0/rebases/0"
 old_parent = "67cd59b8ee37008f0d766fd36ee4be4cebf0fb50"
 
 # The tooling branch advances on acceptance. Pin the parent that was actually built.
 [features.serial-harness]
-source = "2.1.0/serial-harness"
+source = "2.1.0/serial-harness/0"
 old_parent = "8532716db348bb6400f050ebdccc17d8c88bd5dc"
 
 [features.fork-readme]
-source = "2.1.0/fork-readme"
+source = "2.1.0/fork-readme/0"
 old_parent = "09f8c616c4c9098cfe5e87843d0ae91213d94060"
 
-# The alternative chord binding lives outside the daily stack.
-[features.controls-lock-1]
-source = "639ad54b773c3b4f606a6e090a7f38d3ca817d91"
-old_parent = "8b2ba5e9f1ec48d9cbdb43204bdf52e8046cc451"
-conflicts = ["controls-lock-2"]
-
 [features.controls-lock-2]
-source = "2.1.0/controls-lock-2"
+source = "2.1.0/controls-lock-2/0"
 old_parent = "45c97c16acdd43645cb88eebb7bc04a7a8eb8068"
 
 [features.dayglyph-clock]
-source = "2.1.0/dayglyph-clock"
+source = "2.1.0/dayglyph-clock/0"
 old_parent = "3811d5a7d38d35df498838f6bcb9cca2b2352637"
 
 [features.generated-covers]
-source = "2.1.0/generated-covers"
+source = "2.1.0/generated-covers/0"
 old_parent = "4a426e0d5ff492ed8d4e4a48033a09ce838b8ce5"
-
-[profiles.daily]
-features = ["controls-lock-2", "dayglyph-clock", "generated-covers"]
-
-[profiles.clock-only]
-features = ["dayglyph-clock"]
-
-[profiles.base]
-features = []

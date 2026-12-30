@@ -36,10 +36,36 @@ def require_ancestor(parent: str, tip: str) -> None:
     git(ROOT, "merge-base", "--is-ancestor", parent, tip)
 
 
-def slug(value: str) -> str:
-    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*", value) or ".." in value:
-        raise ValueError(f"Invalid release, profile or feature name: {value!r}")
+def upstream_version(value: str) -> str:
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", value):
+        raise argparse.ArgumentTypeError("Expected an upstream version such as 2.1.0")
     return value
+
+
+def revision_number(value: str) -> int:
+    if not re.fullmatch(r"0|[1-9][0-9]*", value):
+        raise argparse.ArgumentTypeError("Expected a nonnegative revision number")
+    return int(value)
+
+
+def next_revision(common: Path, version: str) -> int:
+    # A partial run reserves its number even if only one branch or the run record survives.
+    used = set()
+    refs = git(ROOT, "for-each-ref", "--format=%(refname)", f"refs/heads/{version}/",
+               f"refs/remotes/my/{version}/")
+    for ref in refs.splitlines():
+        parts = ref.split(f"/{version}/", 1)[1].split("/")
+        if len(parts) >= 2 and parts[1].isdecimal():
+            used.add(int(parts[1]))
+    records = common / "rebase-stack" / version
+    used.update(int(p.stem) for p in records.glob("*.toml") if p.stem.isdecimal())
+    directory = common.parent.parent / "worktree" / common.parent.name
+    prefix = f"stack-{version}-"
+    for path in directory.glob(prefix + "*"):
+        suffix = path.name.removeprefix(prefix)
+        if suffix.isdecimal():
+            used.add(int(suffix))
+    return max(used, default=-1) + 1
 
 
 def load(path: Path) -> TOMLDocument:
@@ -74,7 +100,6 @@ def dirty(directory: Path, include_untracked: bool = True) -> bool:
 
 
 def source_tip(source: str) -> str:
-    # Inactive alternatives can stay pinned without a dedicated local branch.
     return commit(ROOT, source if re.fullmatch("[0-9a-f]{40}", source) else f"refs/heads/{source}")
 
 
@@ -91,7 +116,7 @@ def source_parent(feature: dict) -> str:
 
 
 def check_common_range(name: str, boundary: str, tip: str, action: str) -> None:
-    # Stray firmware commits in a common layer would bypass feature selection.
+    # Keep firmware commits out of tooling and documentation ranges.
     paths = git(ROOT, "diff", "--no-renames", "--name-only", boundary, tip).splitlines()
     if name == "rebases":
         if paths and all(path.startswith(("rebases/", ".agents/skills/rebase-stack/")) for path in paths):
@@ -111,32 +136,30 @@ def check_common_range(name: str, boundary: str, tip: str, action: str) -> None:
 def plan(args: argparse.Namespace, manifest: TOMLDocument, main_checkout: Path) -> dict:
     catalog = manifest["features"]
     required = manifest["build"]["required_first"]
-    names = [*required, *manifest["profiles"][args.profile]["features"]]
+    names = [*required, *manifest["build"]["features"]]
     if required != COMMON:
         raise ValueError(f"required_first must be {COMMON}")
-    if len(names) != len(set(names)):
-        raise ValueError("Each selected feature must appear exactly once")
-    prefix = f"{args.release}/{args.profile}" if args.qualified else args.release
-    workspace = main_checkout.parent / "worktree" / main_checkout.name / f"stack-{args.release}-{args.profile}"
+    if len(names) != len(set(names)) or set(names) != set(catalog) or "profiles" in manifest:
+        raise ValueError("The full stack must include every layer exactly once")
+    workspace = main_checkout.parent / "worktree" / main_checkout.name / f"stack-{args.release}-{args.revision}"
     run = dict(base_ref=args.base, base=commit(ROOT, args.base), workspace=str(workspace), status="candidate", steps=[])
     print(f"Base: {args.base} at {run['base']}")
     checked_out = worktrees()
     for name in names:
-        slug(name)
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name):
+            raise ValueError(f"Invalid layer name: {name}")
         feature = catalog[name]
-        conflicts = set(names).intersection(feature.get("conflicts", []))
-        if conflicts:
-            raise ValueError(f"{name} conflicts with {', '.join(sorted(conflicts))}")
         source = feature["source"]
         tip = source_tip(source)
         boundary = source_parent(feature)
         require_ancestor(boundary, tip)
         if git(ROOT, "rev-list", "--merges", f"{boundary}..{tip}"):
             raise ValueError(f"{name}: review the merge history and choose a linear feature range")
-        branch = f"{prefix}/{name}"
+        prefix = f"{args.release}/{name}"
+        branch = f"{prefix}/{args.revision}"
         git(ROOT, "check-ref-format", "--branch", branch)
-        if git(ROOT, "branch", "--list", branch):
-            raise ValueError(f"Destination already exists: {branch}; use a fresh release name or --qualified")
+        if git(ROOT, "branch", "--list", args.release, prefix, branch, branch + "/*"):
+            raise ValueError(f"Existing local ref blocks {branch}")
         step = dict(name=name, branch=branch, source=source, source_tip=tip, old_parent=boundary)
         run["steps"].append(step)
         print(f"{branch}: {source} {boundary[:10]}..{tip[:10]}")
@@ -240,7 +263,7 @@ def tested(args: argparse.Namespace, run: TOMLDocument) -> None:
 def accept(run: TOMLDocument) -> None:
     if run["status"] != "tested":
         raise ValueError("Record passing device checks against the current candidate before accepting")
-    # Committing the manifest on a firmware branch would bundle it with that optional feature.
+    # The manifest belongs to the tooling layer.
     tooling = run["steps"][0]["branch"]
     if git(ROOT, "branch", "--show-current") != tooling:
         raise ValueError(f"Run accept from a checkout of {tooling}")
@@ -268,12 +291,13 @@ def main() -> None:
     commands = parser.add_subparsers(dest="action", required=True)
     for name in ("plan", "start", "resume", "note", "tested", "accept"):
         command = commands.add_parser(name)
-        command.add_argument("release", help="destination release name")
-        command.add_argument("profile", help="manifest profile")
-        if name in ("plan", "start"):
+        command.add_argument("release", type=upstream_version, help="upstream version, e.g. 2.1.0")
+        creating = name in ("plan", "start")
+        command.add_argument("--revision", type=revision_number, required=not creating,
+                             help="pin the next revision (default: next available, starting at 0)" if creating
+                             else "exact revision of the existing run")
+        if creating:
             command.add_argument("--base", help="upstream commit or ref (default: tag matching release)")
-            command.add_argument("--qualified", action="store_true",
-                                 help="use release/profile/feature (default: release/feature)")
             command.add_argument("--allow-untracked", action="store_true",
                                  help="allow untracked source files after inspecting them (default: block start)")
         if name == "note":
@@ -288,10 +312,16 @@ def main() -> None:
     args = parser.parse_args()
     # Every linked checkout must see the same run and lock, including the newly replayed tool.
     common = Path(git(ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir"))
-    path = common / "rebase-stack" / slug(args.release) / (slug(args.profile) + ".toml")
     lock = os.open(common, os.O_RDONLY)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        if args.action in ("plan", "start"):
+            revision = next_revision(common, args.release)
+            if args.revision is not None and args.revision != revision:
+                raise ValueError(f"Expected next revision {revision}; review the plan again")
+            args.revision = revision
+            print(f"Revision: {revision}")
+        path = common / "rebase-stack" / args.release / f"{args.revision}.toml"
         if args.action in ("plan", "start"):
             args.base = args.base or f"refs/tags/{args.release}"
             run = plan(args, load(MANIFEST), common.parent)
