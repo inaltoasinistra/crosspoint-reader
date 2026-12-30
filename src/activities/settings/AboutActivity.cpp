@@ -157,7 +157,11 @@ void AboutActivity::onEnter() {
     rowValues_[ITEM_UID] = "Error.";
   }
 #endif
+#ifdef CROSSPOINT_ABOUT_VERSION
+  rowValues_[ITEM_FIRMWARE] = CROSSPOINT_ABOUT_VERSION;
+#else
   rowValues_[ITEM_FIRMWARE] = CROSSPOINT_VERSION;
+#endif
   snprintf(buf, sizeof(buf), "%s rev %u", ESP.getChipModel(), static_cast<unsigned>(ESP.getChipRevision()));
   rowValues_[ITEM_CHIP] = buf;
   snprintf(buf, sizeof(buf), "%u MB", static_cast<unsigned>(ESP.getFlashChipSize() / (1024u * 1024u)));

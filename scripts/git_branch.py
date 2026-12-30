@@ -3,13 +3,15 @@ PlatformIO pre-build script: inject git branch and short SHA into
 CROSSPOINT_VERSION for development environments.
 
 Results in a version string like:  1.1.0-dev-feat-kosync-xpath-05c6cf8
-Release environments are unaffected; they set CROSSPOINT_VERSION in the ini.
+Stable builds show the fork branch revision in About while keeping the configured version for OTA.
 """
 
 import configparser
 import os
+import re
 import subprocess
 import sys
+from typing import Any
 
 
 def warn(msg):
@@ -76,7 +78,29 @@ def get_base_version(project_dir):
     return config.get('crosspoint', 'version')
 
 
-def inject_version(env):
+def inject_fork_revision(env: Any) -> None:
+    project_dir = env['PROJECT_DIR']
+    version = get_base_version(project_dir)
+    match = re.fullmatch(rf'{re.escape(version)}/(0|[1-9][0-9]*)/[a-z0-9-]+', get_git_branch(project_dir))
+    if not match:
+        return
+    # Local release overrides can already include a tag suffix in CROSSPOINT_VERSION.
+    about_version = f'{version}/{match.group(1)}'
+
+    def add_revision(build_env: Any, node: Any) -> Any:
+        if node.name != 'AboutActivity.cpp':
+            return node
+        about_env = build_env.Clone()
+        about_env.Append(CPPDEFINES=[('CROSSPOINT_ABOUT_VERSION', f'\\"{about_version}\\"')])
+        return about_env.Object(node)
+
+    env.AddBuildMiddleware(add_revision)
+
+
+def inject_version(env: Any) -> None:
+    if env['PIOENV'].endswith('gh_release'):
+        inject_fork_revision(env)
+        return
     # Only applies to development environments; release envs set the
     # version via build_flags in platformio.ini and are unaffected.
     if env['PIOENV'] not in (
