@@ -14,6 +14,7 @@
 #include "MappedInputManager.h"
 #include "activities/reader/DictionaryDefinitionActivity.h"
 #include "components/CatalogScreens.h"
+#include "components/GeneratedCover.h"
 #include "components/UITheme.h"
 #include "util/DictHtmlPages.h"
 #include "util/HtmlToPlainText.h"
@@ -127,13 +128,7 @@ void DetailsActivity::onMoreEvent(const fui::ActionEvent&, void* user) {
 // keeping the image decoder's stack off the component call chain.
 bool DetailsActivity::paintCover(fui::DrawTarget&, const fui::Rect rect, const fui::PublicationHeaderProps&,
                                  void* user) {
-  auto* self = static_cast<DetailsActivity*>(user);
-  if (self->spec.coverPath.empty()) {
-    GUI.drawCoverPlaceholder(self->renderer, Rect{rect.x, rect.y, rect.width, rect.height});
-    self->coverRect = fui::Rect{};
-  } else {
-    self->coverRect = rect;
-  }
+  static_cast<DetailsActivity*>(user)->coverRect = rect;
   return true;
 }
 
@@ -164,7 +159,7 @@ void DetailsActivity::buildScreen(UiScreen& screen) {
   props.book.titleText = theme.bodyText;
   props.book.detailText = theme.bodyText;
   props.book.seriesLines = 1;
-  if (spec.showCover) {
+  if (spec.coverSeed) {
     // Component default hero height, sized for the cover.
     props.book.coverPainter = &DetailsActivity::paintCover;
     props.book.coverPainterUserData = this;
@@ -215,6 +210,18 @@ void DetailsActivity::buildScreen(UiScreen& screen) {
   fui::publicationPage(screen.frame(), screen.body(), props);
 }
 
+void DetailsActivity::drawCover() {
+  if (!spec.coverSeed || coverRect.width <= 0 || coverRect.height <= 0) return;
+  if (!spec.coverPath.empty()) {
+    if (auto* decoder = ImageDecoderFactory::getDecoder(spec.coverPath)) {
+      RenderConfig cfg{coverRect.x, coverRect.y, coverRect.width, coverRect.height};
+      if (decoder->decodeToFramebuffer(spec.coverPath, renderer, cfg)) return;
+    }
+  }
+  GeneratedCover::drawSeed(renderer, Rect{coverRect.x, coverRect.y, coverRect.width, coverRect.height},
+                           *spec.coverSeed);
+}
+
 void DetailsActivity::render(RenderLock&&) {
   renderer.clearScreen();
   renderUi();
@@ -222,12 +229,7 @@ void DetailsActivity::render(RenderLock&&) {
   // page out and repaints, so skip showing a frame with an empty body.
   if (needsLayout()) return;
 
-  if (coverRect.width > 0 && coverRect.height > 0) {
-    if (ImageToFramebufferDecoder* decoder = ImageDecoderFactory::getDecoder(spec.coverPath)) {
-      RenderConfig cfg{coverRect.x, coverRect.y, coverRect.width, coverRect.height};
-      decoder->decodeToFramebuffer(spec.coverPath, renderer, cfg);
-    }
-  }
+  drawCover();
 
   if (!pages.empty()) {
     const int fontId = SETTINGS.getReaderFontId();

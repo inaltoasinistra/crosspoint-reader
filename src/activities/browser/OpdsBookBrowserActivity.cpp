@@ -29,6 +29,7 @@
 #include "OpdsTokenStore.h"
 #include "activities/util/DetailsActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
+#include "components/OpdsCover.h"
 #include "components/UITheme.h"
 #include "components/icons/opdsIcons.h"
 #include "fontIds.h"
@@ -958,7 +959,7 @@ void OpdsBookBrowserActivity::openPublicationDetail(const OpdsEntry& entry) {
   spec.header = browserTitle();
   spec.title = std::move(publication.title);
   spec.author = std::move(publication.author);
-  spec.showCover = true;
+  spec.coverSeed = opdsCoverSeed(detailBook, static_cast<OpdsFilenameFormat>(SETTINGS.opdsFilenameFormat));
   spec.coverPath = detailCoverPath;
   fillDetailInfo(publication, spec);
   spec.descriptionHeading = tr(STR_OPDS_ABOUT_BOOK);
@@ -986,8 +987,7 @@ void OpdsBookBrowserActivity::openPublicationDetail(const OpdsEntry& entry) {
 }
 
 // Downloads the publication's cover art to an SD temp file for the detail page.
-// A cover is optional chrome: any failure just leaves the placeholder, never
-// blocks the page.
+// The details page generates its own cover if the transfer fails.
 void OpdsBookBrowserActivity::loadDetailCover(const std::string& docUrl, const std::string& coverHref) {
   if (!detailCoverPath.empty()) {
     if (Storage.exists(detailCoverPath.c_str())) Storage.remove(detailCoverPath.c_str());

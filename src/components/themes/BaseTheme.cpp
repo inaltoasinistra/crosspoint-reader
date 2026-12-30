@@ -25,7 +25,6 @@
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
 #include "components/icons/bookmark.h"
-#include "components/icons/cover.h"
 #include "components/icons/headerIcons.h"
 #include "components/icons/lock.h"
 #include "fontIds.h"
@@ -159,20 +158,6 @@ void BaseTheme::drawBatteryLeft(const GfxRenderer& renderer, Rect rect, const bo
   const Rect iconRect{rect.x, y, rect.width, rect.height};
   drawBatteryOutline(renderer, rect.x, y, rect.width, rect.height);
   fillBatteryIcon(renderer, iconRect, percentage);
-}
-
-void BaseTheme::drawCoverPlaceholder(const GfxRenderer& renderer, Rect rect) {
-  if (rect.width <= 0 || rect.height <= 0) return;
-  const int topHeight = rect.height / 3;
-  renderer.fillRect(rect.x, rect.y, rect.width, rect.height, false);
-  renderer.fillRect(rect.x, rect.y + topHeight, rect.width, rect.height - topHeight, true);
-  renderer.drawRect(rect.x, rect.y, rect.width, rect.height, true);
-  constexpr int ICON_SIZE = 32;
-  if (rect.width >= ICON_SIZE + 4 && topHeight >= ICON_SIZE + 4) {
-    const int insetX = std::min(24, (rect.width - ICON_SIZE) / 2);
-    const int insetY = std::min(24, (topHeight - ICON_SIZE) / 2);
-    renderer.drawIcon(CoverIcon, rect.x + insetX, rect.y + insetY, ICON_SIZE);
-  }
 }
 
 Rect BaseTheme::drawHomeCover(const GfxRenderer& renderer, const RecentBook& book, Rect slot, int thumbHeight,
